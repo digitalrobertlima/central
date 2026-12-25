@@ -1,0 +1,19 @@
+{
+  "name": "central",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node test/nucleo.mjs && node test/telas.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/figtree": "6.0.0",
+    "@fontsource-variable/gabarito": "6.0.0",
+    "@scure/bip32": "2.4.0",
+    "@scure/bip39": "2.4.0",
+    "esbuild": "0.28.2",
+    "nostr-tools": "2.27.0",
+    "ws": "8.23.4"
+  }
+}
