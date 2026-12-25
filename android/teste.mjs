@@ -37,7 +37,10 @@ async function pin(nome) { // o campo demora a aceitar o teclado: digita de novo
 }
 const aberta = () => ate('Central aberta', () => js('document.getElementById("porta").hidden'));
 
-sh('locksettings', 'set-pin', PIN); adb('install', '-r', DEPURAR); await ligar(); foto('1-porta');
+sh('locksettings', 'set-pin', PIN); sh('svc', 'power', 'stayon', 'true');
+// O emulador pode começar trancado: destranca antes de abrir o aplicativo.
+await ate('celular destrancado', async () => { if (!/KeyguardShowing=true|mDreamingLockscreen=true/.test(sh('dumpsys', 'activity', 'activities') + sh('dumpsys', 'window'))) return true; sh('input', 'keyevent', 'KEYCODE_WAKEUP'); sh('wm', 'dismiss-keyguard'); await calma(2000); sh('input', 'text', PIN); sh('input', 'keyevent', '66'); await calma(2500); return false; });
+ adb('install', '-r', DEPURAR); await ligar(); foto('1-porta');
 await toque('#p-ver'); await calma(5000); foto('2-apresentacao'); sh('input', 'keyevent', '4'); await ate('Voltar fecha a apresentação', () => js('!document.getElementById("ap").open'));
 await toque('#p-criar'); await ate('tela protegida', secreta); const palavras = await js('[...document.querySelectorAll("#pal li")].map(l=>l.lastChild.textContent.trim())'); assert.equal(palavras.length, 12);
 await toque('#p-ok'); const quais = await js('[...document.querySelectorAll("#p-f input")].map(i=>+i.id.slice(1))'); for (const i of quais) await escreve(`#q${i}`, palavras[i]); await toque('#p-f .b');
