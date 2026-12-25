@@ -30,7 +30,11 @@ async function js(expression) {
 const toque = (s) => js(`document.querySelector(${JSON.stringify(s)}).click()`);
 const escreve = (s, v) => js(`(()=>{const e=document.querySelector(${JSON.stringify(s)});e.value=${JSON.stringify(v)};e.dispatchEvent(new Event("input",{bubbles:true}))})()`);
 const secreta = () => sh('dumpsys', 'window', 'windows').split('Window #').some((w) => w.includes(`${APP}/`) && /fl=[^\n]*SECURE/.test(w));
-async function pin(nome) { await ate('pedido do bloqueio de tela', () => /BiometricPrompt|AuthContainerView|ConfirmDeviceCredential|ConfirmLock/i.test(sh('dumpsys', 'window', 'windows'))); await calma(2500); foto(nome); sh('input', 'text', PIN); sh('input', 'keyevent', '66'); }
+const pedindo = () => /BiometricPrompt|AuthContainerView|ConfirmDeviceCredential|ConfirmLock/i.test(sh('dumpsys', 'window', 'windows'));
+async function pin(nome) { // o campo demora a aceitar o teclado: digita de novo se o pedido continuar na tela
+  await ate('pedido do bloqueio de tela', pedindo); await calma(2500); foto(nome);
+  for (let i = 0; i < 4 && pedindo(); i++) { sh('input', 'text', PIN); sh('input', 'keyevent', '66'); await calma(4000); }
+}
 const aberta = () => ate('Central aberta', () => js('document.getElementById("porta").hidden'));
 
 sh('locksettings', 'set-pin', PIN); adb('install', '-r', DEPURAR); await ligar(); foto('1-porta');
@@ -51,5 +55,5 @@ sh('input', 'keyevent', '4'); await ate('Voltar leva para Hoje', () => js('locat
 
 ws.close(); sh('am', 'force-stop', APP); await ligar(); foto('6-trancada'); await toque('#p-abrir'); await pin('7-abrir'); await aberta(); await ate('projeto guardado', () => js('/Horta/.test(document.getElementById("ruas").textContent)'));
 await toque('#aj'); await toque('#j-sair'); await toque('#j-sim'); await ate('saiu', () => js('!!document.getElementById("p-criar")&&localStorage.length===0'));
-ws.close(); adb('install', '-r', FINAL); sh('am', 'start', '-W', '-n', `${APP}/app.central.cidade.MainActivity`); await calma(6000); foto('8-final'); assert.ok(sh('pidof', APP).trim()); assert.ok(!sh('cat', '/proc/net/unix').includes(`webview_devtools_remote_${sh('pidof', APP).trim()}`), 'versão final não pode ser espiada');
+ws.close(); adb('install', '-r', FINAL); sh('am', 'start', '-W', '-n', `${APP}/app.central.cidade.MainActivity`); await calma(6000); foto('8-final'); assert.ok(sh('pidof', APP).trim()); assert.doesNotMatch(sh('dumpsys', 'package', APP), /flags=\[[^\]]*DEBUGGABLE/, 'a versão final não pode ser espiada');
 console.log('aplicativo: tudo certo'); process.exit(0);
