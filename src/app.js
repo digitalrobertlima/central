@@ -7,7 +7,7 @@ import { apresentar, guiar } from './passeio.js';
 import * as P from './aparelho.js';
 import { RELAYS, RESERVAS, CAIXA } from './config.js';
 
-const VERSAO = '1.2.0', TRANCA = 'central:tranca:v1', DADOS = 'central:dados:v1';
+const VERSAO = '1.3.0', TRANCA = 'central:tranca:v1', DADOS = 'central:dados:v1';
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const norm=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
@@ -65,6 +65,7 @@ function sincronizar(){
       const n=nomes.indexOf((e.tags.find(t=>t[0]==="d")||[])[1]),it=N.abrirGaveta(e,minha);if(n<0||!it)continue;
       A.relogio=Math.max(A.relogio,Math.min(e.created_at,Math.floor(Date.now()/1000)+600));N.juntar(la[n],it);N.juntar(A.itens,it);
     }
+    if(digitou&&faltaAnotar()){digitou=false;N.mudar(A.itens,"ajustes","palavras",{valor:"ok"})}
     await salvar();tudo();
     let ok=r.responderam>0;
     if(ok){
@@ -164,7 +165,7 @@ const prazo=(t,ok,f)=>t.due&&!ok?(t.due<today()?`<span class="late">${f?"Atrasad
 const linha=(t,meio,f)=>{const ok=done(t);return`<li><button class="ck ${ok?"on":""}" data-${ok?"undo":"do"}="${t.coll}/${esc(t.id)}" aria-label="${ok?"Reabrir":"Marcar como feito"}: ${esc(t.name)}"><i></i></button><div><h3><button class="tt" data-edit="${t.coll}/${esc(t.id)}">${esc(t.name)}</button></h3>${ok?"":meio}<p class="m">${[prazo(t,ok,f),ok?(f?"Feita":"Feito")+" em "+br(t.feito):esc(t.sit),esc(t.who),A_(t.link,'style="color:var(--blue);font-weight:600"')].filter(Boolean).join(" · ")}</p></div></li>`};
 function draw(){
   const P=projects(),L=tasks(),now=today(),eu=norm(ajuste("nome").split(" ")[0]||"eu");scene();
-  $("novo").hidden=P.length+L.length>0;$("convite").hidden=viu("passeio");
+  $("novo").hidden=P.length+L.length>0;$("convite").hidden=viu("passeio");$("lembrete").hidden=!faltaAnotar();
   const can=L.filter(t=>!done(t)&&!t.grupo&&norm(t.sit)==="a fazer"&&(!t.who||norm(t.who).includes(eu))&&/^[12]/.test(t.pri)).sort((a,b)=>a.pri.localeCompare(b.pri)||!a.din-!b.din);
   const t=can.length?can[skip%can.length]:null;
   $("passo").innerHTML=t?`<p class="eb">Seu próximo passo${t.due?t.due<now?", atrasado desde "+br(t.due):t.due===now?", para hoje":", até "+br(t.due):""}</p><h2>${esc(t.name)}</h2><p class="n">${esc(t.next)}</p><div class="btns"><button class="b" data-do="tarefas/${esc(t.id)}">Já fiz</button>${can.length>1?'<button class="b lt" data-skip>Ver outro</button>':""}</div>`:P.length+L.length?`<p class="eb">Tudo em dia</p><h2>Nada depende de você agora</h2><p class="n">Aproveite. Se vier uma ideia, guarde em Ideias.</p>`:`<p class="eb">Central pronta</p><h2>A cidade ainda está vazia</h2><p class="n">Crie o primeiro projeto e a primeira casa aparece.</p>`;
@@ -300,7 +301,7 @@ function ajustes(){
   $("j-arq").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const x=JSON.parse(await f.text());if(x.tipo!=="central")throw 0;const d=JSON.parse(await T.destrancar(local,x)),q=N.juntar(A.itens,d.itens);salvar();tudo();sincronizarLogo();dlg.close();toast(q?"Cópia trazida de volta.":"Tudo o que está nesta cópia já estava aqui.")}catch{toast("Este arquivo não abre com as suas 12 palavras.")}};
   $("j-teste").onclick=testar;
   $("j-trancar").onclick=()=>location.reload();
-  $("j-sair").onclick=()=>{mostrar(`<div class="in"><h2 id="dt">Tirar deste aparelho?</h2><p style="margin-top:10px">Você só volta a entrar aqui com as 12 palavras do papel.${estado.ok?"":" Atenção: a última mudança ainda não chegou aos servidores."}</p><div class="btns"><button class="b" id="j-sim" style="background:var(--red);color:var(--bg)">Tirar</button><button class="b lt" data-close>Cancelar</button></div></div>`);$("j-sim").onclick=async()=>{sk=null;await fila;localStorage.removeItem(TRANCA);localStorage.removeItem(DADOS);P.esquecer();location.reload()}};
+  $("j-sair").onclick=()=>{mostrar(`<div class="in"><h2 id="dt">Tirar deste aparelho?</h2><p style="margin-top:10px">${faltaAnotar()?"<b>Você ainda não anotou as 12 palavras. Se tirar agora, perde tudo.</b>":"Você só volta a entrar aqui com as 12 palavras do papel."}${estado.ok?"":" Atenção: a última mudança ainda não chegou aos servidores."}</p><div class="btns"><button class="b" id="j-sim" style="background:var(--red);color:var(--bg)">Tirar</button><button class="b lt" data-close>Cancelar</button></div></div>`);$("j-sim").onclick=async()=>{sk=null;await fila;localStorage.removeItem(TRANCA);localStorage.removeItem(DADOS);P.esquecer();location.reload()}};
 }
 const ajusteLocal=()=>A.contado;
 async function testar(){
@@ -312,8 +313,8 @@ async function testar(){
 
 /* ---------- Toques ---------- */
 document.addEventListener("keydown",e=>{const g=e.target.closest?.(".lugar[data-open]");if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();abrirProjeto(g.dataset.open)}});
-document.addEventListener("click",e=>{const b=e.target.closest("[data-do],[data-undo],[data-open],[data-del],[data-skip],[data-key],[data-edit],[data-novo],[data-who],[data-codigo],[data-guia],[data-passo],[data-como],[data-passeio]");if(!b||!A)return;const d=b.dataset;
-  if("como"in d)return comoUsar();if(d.passeio)return d.passeio==="sim"?apresentacao():aprendeu("passeio");
+document.addEventListener("click",e=>{const b=e.target.closest("[data-do],[data-undo],[data-open],[data-del],[data-skip],[data-key],[data-edit],[data-novo],[data-who],[data-codigo],[data-guia],[data-passo],[data-como],[data-passeio],[data-anotar]");if(!b||!A)return;const d=b.dataset;
+  if("anotar"in d)return anotarPalavras();if("como"in d)return comoUsar();if(d.passeio)return d.passeio==="sim"?apresentacao():aprendeu("passeio");
   if(d.guia){location.hash="#guia-"+d.guia;return}
   if(d.passo){gsel=d.passo;drawGuia();$("gpasso").scrollIntoView({block:"center"});return}
   if(d.open)abrirProjeto(d.open);else if("skip"in d){skip++;draw();document.querySelector("[data-skip]")?.focus()}
@@ -346,16 +347,26 @@ async function destrancar(t,senha){
   const b=$("p-abrir");b.disabled=true;falha("");
   try{await entrar(await T.abrir(t,senha))}catch(e){console.warn(e&&e.name);b.disabled=false;falha(t.modo==="senha"?"A senha não confere.":"Não abriu. Tente de novo ou use as 12 palavras.")}
 }
-function criar(){
-  const p=N.novasPalavras(),L=p.split(" ");
-  porta(`<h1>Suas 12 palavras</h1><p>Anote no papel, na ordem. Elas abrem a Central em qualquer aparelho. Se perder o papel e os aparelhos, ninguém recupera, nem o Claude.</p><ol id="pal">${L.map((w,i)=>`<li><span>${i+1}</span>${w}</li>`).join("")}</ol><p class="soft sm">Não tire print, não mande para ninguém, nem para o Claude. São palavras novas, sem relação com as suas carteiras.</p><div class="btns"><button class="b" id="p-ok">Já anotei no papel</button></div>`,true);
-  $("p-ok").onclick=()=>conferir(p);
+// Criar não pede para anotar nada: a pessoa entra com a digital, e o lembrete em Hoje fica até ela anotar as palavras.
+const criar=()=>escolher(N.novasPalavras(),true);
+const faltaAnotar=()=>ajuste("palavras")==="falta";
+const voltaPorta=()=>{P.secreta(false);$("porta").hidden=true;$("pc").replaceChildren();document.body.className="";tudo()};
+async function anotarPalavras(){
+  const t=ler(TRANCA);if(!t)return;
+  if(t.modo!=="senha"){try{mostrarPalavras(await T.abrir(t))}catch(e){console.warn(e&&e.name);toast("Não abriu. Tente de novo.")}return}
+  porta(`<h1>Suas 12 palavras</h1><form id="p-f"><label for="p-s">Senha deste aparelho</label><input type="password" id="p-s" autocomplete="current-password">${ERRO}<div class="btns"><button class="b">Ver as palavras</button><button type="button" class="b lt" id="p-dep">Agora não</button></div></form>`);
+  $("p-dep").onclick=voltaPorta;
+  $("p-f").onsubmit=async e=>{e.preventDefault();try{mostrarPalavras(await T.abrir(t,$("p-s").value))}catch{falha("A senha não confere.")}};
+}
+function mostrarPalavras(p){
+  porta(`<h1>Suas 12 palavras</h1><p>Anote no papel, na ordem. Elas abrem a Central em qualquer aparelho. Sem elas, ninguém recupera.</p><ol id="pal">${p.split(" ").map((w,i)=>`<li><span>${i+1}</span>${w}</li>`).join("")}</ol><p class="soft sm">Não tire print e não mande para ninguém, nem para o Claude. Não são palavras de carteira.</p><div class="btns"><button class="b" id="p-ok">Já anotei no papel</button><button class="b lt" id="p-dep">Agora não</button></div>`,true);
+  $("p-ok").onclick=()=>conferir(p);$("p-dep").onclick=voltaPorta;
 }
 function conferir(p){
   const L=p.split(" "),q=new Set();while(q.size<3)q.add(crypto.getRandomValues(new Uint8Array(1))[0]%12);const Q=[...q].sort((a,b)=>a-b);
   porta(`<h1>Confira no papel</h1><p>Escreva estas três palavras.</p><form id="p-f">${Q.map(i=>`<label for="q${i}">Palavra ${i+1}</label><input id="q${i}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">`).join("")}${ERRO}<div class="btns"><button class="b">Conferir</button><button type="button" class="b lt" id="p-ver">Ver as palavras de novo</button></div></form>`,true);
-  $("p-f").onsubmit=e=>{e.preventDefault();const ruim=Q.find(i=>N.arrumar($("q"+i).value)!==L[i]);if(ruim===undefined)escolher(p,true);else falha(`A palavra ${ruim+1} está diferente. Confira no papel.`)};
-  $("p-ver").onclick=()=>{porta(`<h1>Suas 12 palavras</h1><ol id="pal">${L.map((w,i)=>`<li><span>${i+1}</span>${w}</li>`).join("")}</ol><div class="btns"><button class="b" id="p-ok">Já anotei no papel</button></div>`,true);$("p-ok").onclick=()=>conferir(p)};
+  $("p-f").onsubmit=e=>{e.preventDefault();const ruim=Q.find(i=>N.arrumar($("q"+i).value)!==L[i]);if(ruim===undefined){voltaPorta();muda("ajustes","palavras",{valor:"ok"});toast("Palavras conferidas. Guarde bem esse papel.")}else falha(`A palavra ${ruim+1} está diferente. Confira no papel.`)};
+  $("p-ver").onclick=()=>mostrarPalavras(p);
 }
 function digitar(){
   porta(`<h1>Suas 12 palavras</h1><p>As palavras da Central, nunca as de uma carteira. Só em aparelho seu e de confiança.</p><form id="p-f"><label for="p-w">Na ordem, com espaço entre elas</label><textarea id="p-w" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></textarea>${ERRO}<div class="btns"><button class="b">Entrar</button><button type="button" class="b lt" id="p-volta">Voltar</button></div></form>`,true);
@@ -364,14 +375,15 @@ function digitar(){
     if(x.length)return falha(`Não conheço ${x.length===1?"a palavra":"as palavras"}: ${x.slice(0,3).join(", ")}.`);if(n!==12)return falha(`Você escreveu ${n} de 12 palavras.`);
     if(!N.palavrasValidas(t))return falha("Alguma palavra está trocada ou fora de ordem. Confira no papel.");escolher(t)};
 }
+let digitou=false; // entrou digitando as palavras: então já tem as palavras anotadas
 async function escolher(p,nova){
   const dig=await T.temDigital();
-  const comSenha=()=>{porta(`<h1>Senha deste aparelho</h1><p>Vale só aqui, com 12 letras ou mais. Se esquecer, você entra com as 12 palavras.</p><form id="p-f"><label for="p-s">Senha</label><input id="p-s" type="text" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" class="lk" id="p-sug">Sugerir uma senha</button>${ERRO}<div class="btns"><button class="b">Trancar e entrar</button></div></form>`);
+  const comSenha=()=>{porta(`<h1>Senha deste aparelho</h1><p>Vale só aqui, com 12 letras ou mais. ${nova?"Se esquecer antes de anotar as suas 12 palavras, ninguém recupera.":"Se esquecer, você entra com as 12 palavras."}</p><form id="p-f"><label for="p-s">Senha</label><input id="p-s" type="text" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" class="lk" id="p-sug">Sugerir uma senha</button>${ERRO}<div class="btns"><button class="b">Trancar e entrar</button></div></form>`);
     $("p-sug").onclick=()=>{$("p-s").value=N.sugerirSenha()};
     $("p-f").onsubmit=async e=>{e.preventDefault();const s=$("p-s").value,b=e.submitter;if(T.senhaFraca(s))return falha("Muito curta ou repetida. Use 12 letras ou mais, ou toque em Sugerir.");if(b)b.disabled=true;await fechar(()=>T.criarComSenha(s,p));if(b)b.disabled=false}};
-  const fechar=async f=>{let t;try{t=await f()}catch(e){return falha(e&&e.semPrf?e.message:"Não deu certo. Tente de novo ou use uma senha.")}if(!gravar(TRANCA,t))return falha("Este navegador não deixa guardar. Saia da janela anônima e tente de novo.");navigator.storage?.persist?.().catch(()=>{});await entrar(p);if(nova&&sk)cidade(true)};
+  const fechar=async f=>{let t;try{t=await f()}catch(e){return falha(e&&e.semPrf?e.message:"Não deu certo. Tente de novo ou use uma senha.")}if(!gravar(TRANCA,t))return falha("Este navegador não deixa guardar. Saia da janela anônima e tente de novo.");navigator.storage?.persist?.().catch(()=>{});await entrar(p);if(!sk)return;if(nova){muda("ajustes","palavras",{valor:"falta"});cidade(true)}else digitou=true};
   if(!dig)return comSenha();
-  porta(`<h1>Como abrir neste aparelho?</h1><p>Assim você não digita as 12 palavras toda vez.</p>${ERRO}<div class="btns"><button class="b" id="p-d">Usar a digital</button><button class="b lt" id="p-n">Usar uma senha</button></div>`);
+  porta(`<h1>Como abrir neste aparelho?</h1><p>${nova?"Só você vai conseguir abrir a sua Central aqui.":"Assim você não digita as 12 palavras toda vez."}</p>${ERRO}<div class="btns"><button class="b" id="p-d">Usar a digital</button><button class="b lt" id="p-n">Usar uma senha</button></div>`);
   $("p-d").onclick=async()=>{$("p-d").disabled=true;await fechar(()=>T.criarComDigital(p));if($("p-d"))$("p-d").disabled=false};$("p-n").onclick=comSenha;
 }
 async function abrirLocal(){const x=ler(DADOS);if(!x)return null;try{return JSON.parse(await T.destrancar(local,x))}catch{return null}} // de outras palavras: começa pelos servidores
