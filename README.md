@@ -4,6 +4,24 @@ Painel pessoal de projetos, tarefas, ideias e passo a passo. Abre no celular e n
 
 **A página é pública. O conteúdo não.** Tudo o que é pessoal fica trancado e só abre com 12 palavras que nascem no aparelho e nunca saem dele. Este repositório tem só o código.
 
+<p align="center"><img src="docs/telas/computador.jpg" width="820" alt="Tela Hoje no computador, ao entardecer: cidade colonial com bandeirinhas e, ao lado, o próximo passo"></p>
+
+<table>
+<tr>
+<td><img src="docs/telas/porta.jpg" alt="Porta: criar a Central ou entrar com as 12 palavras"></td>
+<td><img src="docs/telas/hoje.jpg" alt="Hoje: um passo a passo em andamento e a próxima tarefa"></td>
+<td><img src="docs/telas/passo-a-passo.jpg" alt="Passo a passo: trilha com 3 de 6 passos feitos"></td>
+<td><img src="docs/telas/cidade.jpg" alt="Projetos: cada casa é um projeto"></td>
+</tr>
+<tr><td align="center"><b>Porta</b><br>Só abre com as 12 palavras</td><td align="center"><b>Hoje</b><br>O que fazer agora</td><td align="center"><b>Passo a passo</b><br>Lembra onde você parou</td><td align="center"><b>Cidade</b><br>Cada casa é um projeto</td></tr>
+</table>
+
+O céu acompanha a hora do dia, e cada tarefa feita vira uma bandeirinha na praça.
+
+<p align="center"><img src="docs/telas/noite.jpg" width="820" alt="A mesma tela à noite, no modo escuro"></p>
+
+<sub>Telas com dados inventados.</sub>
+
 ## Como funciona
 
 | Peça | Onde fica | Quem consegue ler |
@@ -52,6 +70,7 @@ node tools/caixa.mjs CODIGO /tmp/itens.json
 npm ci
 npm run build   # gera app.js e sw.js e troca a versão no index.html
 npm test        # regras, criptografia e telas, com servidores simulados (precisa do Playwright)
+node tools/fotos.mjs   # tira de novo as fotos deste README, com dados inventados
 ```
 
 `app.js` e `sw.js` são gerados: mude `src/` e gere de novo. Ao trocar um servidor, mude `src/config.js` e a linha `Content-Security-Policy` do `index.html`.
