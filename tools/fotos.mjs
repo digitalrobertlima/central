@@ -45,5 +45,16 @@ const cel = async () => {
   await p.click('#continuar .cont'); await p.waitForSelector('#guia:not([hidden])'); await foto(p, 'passo-a-passo'); await p.click('nav a[href="#projetos"]'); await foto(p, 'cidade');
 };
 const pc = async (nome, hora, esquema) => { const p = await abrir({ w: 1280, h: 800, hora, esquema }); await entrar(p); await foto(p, nome); };
-await Promise.all([cel(), pc('computador', '17', 'light'), pc('noite', '21', 'dark')]);
+/* A imagem que aparece quando alguém manda o link (WhatsApp, redes): 1200 por 630, com a própria cidade. */
+const capa = async () => {
+  const p = await abrir({ w: 1200, h: 630, hora: '17' }); await entrar(p);
+  await p.evaluate(() => {
+    const cena = document.querySelector('#cena svg').cloneNode(true); cena.querySelectorAll('text,rect.pl').forEach((e) => e.remove());
+    const casas = [...document.querySelectorAll('.casa svg')]; const fila = [0, 2, 5, 6].map((i) => casas[i % casas.length].outerHTML);
+    document.body.innerHTML = `<div data-h="tarde" id="capa"><div class="cena">${cena.outerHTML}</div><svg class="chao" viewBox="0 0 1200 160" preserveAspectRatio="none"><path d="M0 62Q300 6 640 74T1200 92V160H0z" fill="var(--hill2)"/></svg><div class="fila">${fila.map((c) => `<div>${c}</div>`).join('')}</div><h1>Sua vida numa cidade só sua</h1><p>Projetos, tarefas e ideias.<br>Só você abre.</p></div>`;
+    const e = document.createElement('style'); e.textContent = `body{padding:0}#capa{position:fixed;inset:0;overflow:hidden;background:linear-gradient(var(--s1),var(--s2));color:var(--on)}#capa .cena{position:absolute;left:440px;top:-196px;width:780px;height:858px}#capa .cena svg{width:100%;height:100%;overflow:visible}#capa .chao{position:absolute;left:0;bottom:0;width:100%;height:160px}#capa .fila{position:absolute;left:44px;bottom:26px;display:flex;gap:6px}#capa .fila div{width:122px}#capa .fila svg{display:block;width:100%}#capa h1{position:absolute;left:56px;top:52px;width:480px;font-size:84px;line-height:.96;font-weight:800;letter-spacing:-.02em}#capa p{position:absolute;left:60px;top:398px;font-size:31px;line-height:1.25;font-weight:700;color:#fff0d6}`; document.head.append(e);
+  });
+  await p.waitForTimeout(400); await p.screenshot({ path: 'capa.jpg', type: 'jpeg', quality: 84, scale: 'css' });
+};
+if (process.argv[2] === 'capa') await capa(); else await Promise.all([capa(), cel(), pc('computador', '17', 'light'), pc('noite', '21', 'dark')]);
 await nav.close(); srv.close();
