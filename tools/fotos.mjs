@@ -16,7 +16,7 @@ const casa = (id, projeto, situacao, proximo, mais = {}) => ({ coll: 'projetos',
 const tarefa = (id, t, proximo, prioridade, mais = {}) => ({ coll: 'tarefas', id, campos: { tarefa: t, proximo, prioridade, situacao: 'A fazer', quem: 'Ana', ...mais } });
 const passo = (n, titulo, mais = {}) => ({ coll: 'passos', id: `horta-${n}`, campos: { guia: 'horta', titulo, ordem: n, ...mais } });
 const ops = [
-  { coll: 'ajustes', id: 'nome', campos: { valor: 'Ana' } }, { coll: 'ajustes', id: 'vital', campos: { valor: 'Padaria|Escola|Clínica' } },
+  { coll: 'ajustes', id: 'nome', campos: { valor: 'Ana' } }, { coll: 'ajustes', id: 'viu', campos: { valor: 'passeio|hoje|para-voce|guia|projetos|tarefas|cofre|ideias' } }, { coll: 'ajustes', id: 'vital', campos: { valor: 'Padaria|Escola|Clínica' } },
   casa('padaria', 'Padaria', 'Em andamento', 'Testar a receita do pão de queijo', { dinheiro: 1, porque: 'Encomendas de fim de semana.' }), casa('escola', 'Escola', 'No ar', 'Abrir inscrições'), casa('clinica', 'Clínica', 'Em teste', 'Receber os primeiros pacientes'),
   casa('ateli', 'Ateliê', 'Precisa de você', 'Escolher as cores'), casa('livro', 'Livro de receitas', 'Precisa de você', 'Revisar o capítulo 2', { dinheiro: 2, porque: 'Venda pela internet.' }), casa('blog', 'Blog da roça', 'Em andamento', 'Escrever'), casa('feira', 'Feira do bairro', 'Em andamento', 'Montar a barraca'), casa('radio', 'Rádio', 'No ar', 'Gravar'), casa('coral', 'Coral', 'No ar', 'Ensaiar'), casa('trilha', 'Trilha', 'Parado', 'Retomar'),
   tarefa('forno', 'Buscar o forno', 'Levar a caminhonete', '1. Urgente'), tarefa('logo', 'Aprovar o logotipo', 'Escolher entre os três desenhos', '2. Esta semana'), tarefa('foto', 'Fotografar os pães', 'De manhã, com luz natural', '2. Esta semana'), tarefa('nota', 'Pedir o alvará', 'Entregue na prefeitura', '1. Urgente', { feito: '2030-05-02T10:00:00Z' }), tarefa('site', 'Publicar o cardápio', 'No ar', '1. Urgente', { feito: '2030-05-03T10:00:00Z' }), tarefa('conta', 'Abrir a conta', 'Feita', '1. Urgente', { feito: '2030-05-04T10:00:00Z' }),
@@ -39,7 +39,9 @@ async function entrar(p) {
 }
 const foto = async (p, nome) => { await p.evaluate(() => document.activeElement?.blur()); await p.screenshot({ path: `docs/telas/${nome}.jpg`, type: 'jpeg', quality: 82 }); };
 const cel = async () => {
-  const p = await abrir({ w: 390, h: 844, hora: '10' }); await foto(p, 'porta'); await entrar(p); await foto(p, 'hoje');
+  const p = await abrir({ w: 390, h: 844, hora: '10' }); await foto(p, 'porta');
+  await p.click('#p-ver'); await p.waitForTimeout(1300); await foto(p, 'cena-1'); await p.click('#ap-vai'); await p.click('#ap-casa'); await foto(p, 'cena-2'); await p.click('#ap-vai'); await p.click('.passos button >> nth=0'); await p.click('.passos button >> nth=1'); await p.waitForTimeout(700); await foto(p, 'cena-3'); await p.click('#ap-vai'); await p.waitForTimeout(1300); await foto(p, 'cena-4'); await p.click('#ap-pula');
+  await entrar(p); await foto(p, 'hoje');
   await p.click('#continuar .cont'); await p.waitForSelector('#guia:not([hidden])'); await foto(p, 'passo-a-passo'); await p.click('nav a[href="#projetos"]'); await foto(p, 'cidade');
 };
 const pc = async (nome, hora, esquema) => { const p = await abrir({ w: 1280, h: 800, hora, esquema }); await entrar(p); await foto(p, nome); };
