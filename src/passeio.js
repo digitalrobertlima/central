@@ -9,7 +9,7 @@ const CENAS = [
   { h: 'manha', t: 'Cada projeto é uma casa', x: 'Aqui a sua vida fica numa cidade só sua. Um projeto novo é uma casa nova.' },
   { h: 'dia', t: 'A casa conta como vai o projeto', x: 'Toque na casa e veja como ela muda.' },
   { h: 'tarde', t: 'Um passo por vez', x: 'Toque nos círculos. Cada passo feito vira uma bandeirinha, e a Central lembra onde você parou.' },
-  { h: 'noite', t: 'Só você tem a chave', x: 'Doze palavras abrem a sua Central em qualquer aparelho. Não precisa de conta nem de cadastro. Anote no papel: sem elas e sem os aparelhos, ninguém recupera.' },
+  { h: 'noite', t: 'Só você tem a chave', x: 'Doze palavras abrem a sua Central em qualquer aparelho. Não precisa de conta nem de cadastro. Você entra com a digital e anota as palavras no papel depois. Sem elas, trocar de celular é perder tudo.' },
 ];
 const ESTADOS = [['Precisa de você', 'A bandeira na casa chama você'], ['Em andamento', 'Andaime: está em obra'], ['No ar', 'Pronta e aberta'], ['Parado', 'De portas fechadas, para depois']];
 const CORES = ['#b93f26', '#ffc93c', '#1c5fa8', '#7a2f5c'];

@@ -2,7 +2,7 @@
 
 Painel pessoal de projetos, tarefas, ideias e passo a passo. Abre no celular e no computador, funciona sem internet e não precisa de conta nem de servidor próprio.
 
-**A página é pública. O conteúdo não.** Tudo o que é pessoal fica trancado e só abre com 12 palavras que nascem no aparelho e nunca saem dele. Este repositório tem só o código.
+**A página é pública. O conteúdo não.** Tudo o que é pessoal fica trancado e só abre com 12 palavras que nascem no aparelho e nunca saem dele. Para começar, basta a digital: um lembrete fica na tela até a pessoa anotar as palavras. Este repositório tem só o código.
 
 <p align="center"><img src="docs/telas/computador.jpg" width="820" alt="Tela Hoje no computador, ao entardecer: cidade colonial com bandeirinhas e, ao lado, o próximo passo"></p>
 

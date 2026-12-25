@@ -160,3 +160,4 @@ dialog .grupo{padding:18px 0;border-top:1px solid var(--line)}dialog .grupo h3{f
 .furo{position:fixed;border-radius:22px;box-shadow:0 0 0 4px var(--sun),0 0 0 200vmax #081520c7;transition:all .3s}.calmo .furo{transition:none}
 .balao{position:fixed;width:min(380px,calc(100% - 24px));background:var(--card);color:var(--ink);border-radius:22px;padding:20px 22px}
 .balao h2{font-size:24px;font-weight:800;margin-bottom:6px;outline:none}.balao p{font-size:17px}.balao .btns{margin-top:14px;align-items:center}.balao .lk{margin-left:auto;color:var(--soft)}
+#lembrete{border-radius:24px;padding:22px;margin-top:14px;background:#b93f26;color:#fff}#lembrete h2{font-size:22px;font-weight:800;margin-bottom:6px}#lembrete .b{background:#fff;color:#14283a}
