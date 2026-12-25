@@ -13,8 +13,13 @@ const foto = (n) => writeFileSync(`android/telas/${n}.png`, adb('exec-out', 'scr
 async function ate(que, f, ms = 60000) { const fim = Date.now() + ms; for (;;) { let r; try { r = await f(); } catch { r = null; } if (r) return r; if (Date.now() > fim) { foto('erro'); try { console.log('Na tela:', await js('document.getElementById("perro")?.textContent+" / "+document.body.innerText.slice(0,300)')); } catch { console.log('página sem resposta'); } throw new Error(`Não aconteceu: ${que}`); } await calma(400); } }
 
 let ws; let n = 0; const espera = new Map();
+const naFrente = () => new RegExp(`mCurrentFocus=.*${APP.replaceAll('.', '\\.')}/`).test(sh('dumpsys', 'window'));
 async function ligar() {
-  sh('am', 'start', '-W', '-n', `${APP}/app.central.cidade.MainActivity`);
+  // A tela de bloqueio do emulador pode aparecer a qualquer momento no começo: destranca até o aplicativo ficar na frente.
+  await ate('aplicativo na frente', async () => {
+    sh('am', 'start', '-W', '-n', `${APP}/app.central.cidade.MainActivity`); await calma(2500); if (naFrente()) return true;
+    foto('0-destrancar'); sh('input', 'keyevent', 'KEYCODE_WAKEUP'); sh('wm', 'dismiss-keyguard'); await calma(2000); sh('input', 'text', PIN); sh('input', 'keyevent', '66'); await calma(3000); return false;
+  }, 120000);
   await ate('página do aplicativo', async () => {
     const pid = sh('pidof', APP).trim(); adb('forward', 'tcp:9222', `localabstract:webview_devtools_remote_${pid}`);
     const [p] = (await (await fetch('http://127.0.0.1:9222/json')).json()).filter((x) => x.type === 'page'); if (!p) return false;
@@ -38,9 +43,7 @@ async function pin(nome) { // o campo demora a aceitar o teclado: digita de novo
 const aberta = () => ate('Central aberta', () => js('document.getElementById("porta").hidden'));
 
 sh('locksettings', 'set-pin', PIN); sh('svc', 'power', 'stayon', 'true');
-// O emulador pode começar trancado: destranca antes de abrir o aplicativo.
-await ate('celular destrancado', async () => { if (!/KeyguardShowing=true|mDreamingLockscreen=true/.test(sh('dumpsys', 'activity', 'activities') + sh('dumpsys', 'window'))) return true; sh('input', 'keyevent', 'KEYCODE_WAKEUP'); sh('wm', 'dismiss-keyguard'); await calma(2000); sh('input', 'text', PIN); sh('input', 'keyevent', '66'); await calma(2500); return false; });
- adb('install', '-r', DEPURAR); await ligar(); foto('1-porta');
+adb('install', '-r', DEPURAR); await ligar(); foto('1-porta');
 await toque('#p-ver'); await calma(5000); foto('2-apresentacao'); sh('input', 'keyevent', '4'); await ate('Voltar fecha a apresentação', () => js('!document.getElementById("ap").open'));
 await toque('#p-criar'); await ate('oferta da digital', () => js('!!document.getElementById("p-d")')); await toque('#p-d'); await pin('3-digital'); await aberta();
 await escreve('#c-n', 'Ana'); await toque('#fc .b');
@@ -57,7 +60,7 @@ await ate('janela de salvar', salvar); await calma(2500);
 await ate('salvar a cópia', async () => { const b = salvar(); if (!b) return true; sh('input', 'tap', String((b[0] + b[2]) / 2), String((b[1] + b[3]) / 2)); await calma(2500); return false; }); await ate('aviso da cópia', () => js('/Cópia baixada/.test(document.getElementById("toast").textContent)'));
 const nome = sh('find', '/sdcard/', '-name', 'central-*.txt').trim().split('\n')[0]; const copia = sh('cat', nome); assert.equal(JSON.parse(copia).tipo, 'central'); assert.ok(!copia.includes('Horta'));
 await js('document.querySelectorAll("dialog[open]").forEach(d=>d.close());location.hash="#projetos"'); await calma(800); foto('5-cidade');
-sh('input', 'keyevent', '4'); await ate('Voltar leva para Hoje', () => js('location.hash==="#hoje"')); sh('input', 'keyevent', '4'); await ate('Voltar sai do aplicativo', () => !new RegExp(`mCurrentFocus=.*${APP.replaceAll('.', '\\.')}/`).test(sh('dumpsys', 'window')));
+sh('input', 'keyevent', '4'); await ate('Voltar leva para Hoje', () => js('location.hash==="#hoje"')); sh('input', 'keyevent', '4'); await ate('Voltar sai do aplicativo', () => !naFrente());
 
 ws.close(); sh('am', 'force-stop', APP); await ligar(); await calma(4000); foto('6-trancada'); await toque('#p-abrir'); await pin('7-abrir'); await aberta(); await ate('projeto guardado', () => js('/Horta/.test(document.getElementById("ruas").textContent)'));
 await toque('#aj'); await toque('#j-sair'); await toque('#j-sim'); await ate('saiu', () => js('!!document.getElementById("p-criar")&&localStorage.length===0'));
