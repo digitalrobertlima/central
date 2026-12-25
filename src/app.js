@@ -3,9 +3,10 @@
 import * as N from './nucleo.js';
 import * as T from './tranca.js';
 import { publicar, buscar } from './rede.js';
+import { apresentar, guiar } from './passeio.js';
 import { RELAYS, RESERVAS, CAIXA } from './config.js';
 
-const VERSAO = '1.0.0', TRANCA = 'central:tranca:v1', DADOS = 'central:dados:v1';
+const VERSAO = '1.1.0', TRANCA = 'central:tranca:v1', DADOS = 'central:dados:v1';
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const norm=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
@@ -30,6 +31,8 @@ const projects=()=>pega("projetos").map(r=>({id:r.id,name:r.projeto,sit:r.situac
 const tasks=()=>pega("tarefas").map(r=>({coll:"tarefas",id:r.id,name:r.tarefa,pri:r.prioridade||"",next:r.proximo||"",link:lk(r.link,r.botao),who:r.quem||"",due:r.prazo||"",sit:r.situacao||"",grupo:r.grupo||"",din:r.dinheiro||0,why:r.porque,feito:r.feito})).filter(t=>t.name).sort((a,b)=>a.pri.localeCompare(b.pri)||(a.due||"9").localeCompare(b.due||"9")||a.name.localeCompare(b.name));
 const steps=()=>pega("roadmap").map(r=>({coll:"roadmap",id:r.id,fase:r.fase||"",name:r.tarefa,goal:r.meta,sit:r.situacao||"",who:r.quem||"",due:r.prazo||"",link:lk(r.link,r.botao),ordem:r.ordem??999,feito:r.feito})).filter(t=>t.name).sort((a,b)=>a.fase.localeCompare(b.fase,"pt",{numeric:true})||a.ordem-b.ordem);
 const done=t=>!!t.feito;
+// Os três do alto do morro: os escolhidos ou, sem escolha, os três primeiros projetos.
+const lugares=()=>{const v=ajuste("vital");return v?v.split("|"):projects().filter(p=>!p.grupo).slice(0,3).map(p=>p.name)};
 
 /* ---------- Guardar: primeiro neste aparelho, depois nos servidores ---------- */
 let fila=Promise.resolve();
@@ -94,7 +97,7 @@ ${i===1?`<path d="M12 104V48M98 104V48M12 62h86M12 84h86M12 84l22-22" stroke="#8
 }
 function keySvg(on){const c=on?"var(--sun)":"none",s=on?"#c98d12":"var(--soft)",d=on?"":'stroke-dasharray="4 4"';return`<svg viewBox="0 0 44 76" aria-hidden="true"><path fill-rule="evenodd" d="M22 3a16 16 0 0 1 5 31.200V62l8 0v6l-8 0v5H17V34.200A16 16 0 0 1 22 3zm0 9a7 7 0 1 0 0 14 7 7 0 0 0 0-14z" fill="${c}" stroke="${s}" stroke-width="2" ${d}/></svg>`}
 function scene(){
-  const nome=ajuste("nome").split(" ")[0],nomesV=ajuste("vital").split("|");
+  const nome=ajuste("nome").split(" ")[0],nomesV=lugares();
   const h=new Date().getHours(),q=h>=5&&h<10?"manha":h>=10&&h<16?"dia":h>=16&&h<19?"tarde":"noite";$("cena").dataset.h=q;
   $("oi").textContent=(h>=5&&h<12?"Bom dia":h>=12&&h<18?"Boa tarde":"Boa noite")+(nome?", "+nome:"");
   $("data").textContent=new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"}).replace(/^./,c=>c.toUpperCase());
@@ -105,7 +108,7 @@ function scene(){
   const w=(x,y,a=9,b=15)=>`<path d="M${x} ${y+b}v-${b-a/2}a${a/2} ${a/2} 0 0 1 ${a} 0v${b-a/2}z" fill="var(--win)"/>`;
   const roof=(x,y,W,H)=>`<path d="M${x-7} ${y}Q${x+4} ${y-4} ${x+10} ${y-H}H${x+W-10}Q${x+W-4} ${y-4} ${x+W+7} ${y}z" fill="#cf5a3c"/><path d="M${x+W-10} ${y-H}Q${x+W-4} ${y-4} ${x+W+7} ${y}h-15L${x+W-19} ${y-H}z" fill="#a8412a"/>`;
   const box=(x,y,W,H,s)=>`<path d="M${x} ${y}h${W}v${H}h-${W}z" fill="var(--wall)"/><path d="M${x+W-s} ${y}h${s}v${H}h-${s}z" fill="var(--shade)"/>`;
-  const tag=(x,y,k)=>{const t=esc(nomesV[k]||"");return!t?"":`<rect class="pl" x="${x-t.length*3.900-11}" y="${y}" width="${t.length*7.800+22}" height="28" rx="14"/><text x="${x}" y="${y+18.500}">${t}</text>`};
+  const tag=(x,y,k)=>{let t=nomesV[k]||"";if(t.length>14)t=t.slice(0,13).trim()+"…";return!t?"":`<rect class="pl" x="${x-t.length*3.900-11}" y="${y}" width="${t.length*7.800+22}" height="28" rx="14"/><text x="${x}" y="${y+18.500}">${esc(t)}</text>`};
   const spot=(k,art)=>{const p=nomesV[k]&&P.find(p=>norm(p.name).includes(norm(nomesV[k])));return`<g class="lugar" ${p?`role="button" tabindex="0" data-open="${esc(p.id)}" aria-label="${esc(p.name+", "+p.sit)}"`:""}>${art}</g>`};
   const torre=(x)=>box(x,232,30,96,9)+`<path d="M${x-4} 232h38v-6H${x-4}z" fill="var(--shade)"/><path d="M${x} 226q2-20 15-26 13 6 15 26z" fill="#cf5a3c"/><path d="M${x+15} 200q13 6 15 26h-9q0-18-6-26z" fill="#a8412a"/><path d="M${x+15} 200v-13M${x+10} 192h10" stroke="var(--sun)" stroke-width="2.500"/>`+w(x+7,244,11,18);
   $("cena").querySelector("svg")?.remove();
@@ -115,7 +118,7 @@ ${q==="noite"?[[40,130],[90,40],[150,120],[210,30],[262,118],[330,130],[372,70],
 <path d="M-250 300C-160 230-110 236-60 270S20 212 76 214s62 52 110 40 60-44 112-36 60 46 110 34 160-30 260 40v250H-250z" fill="var(--m1)"/>
 <path d="M-250 320Q-90 260 10 300t130-30q50-20 100 16t130-16 280 30v260H-250z" fill="var(--m2)"/>
 <path d="M-250 350Q-60 296 60 322t170-18 180 14 240 0v260H-250z" fill="var(--m3)"/>
-<path d="M-250 92Q-110 74-10 118 200 206 410 108 510 70 650 92" fill="none" stroke="var(--on)" stroke-width="1.500"/>${flags}
+<path d="M-250 92Q-110 74-10 118 200 206 410 108 510 70 650 92" fill="none" stroke="var(--on)" stroke-width="1.500"/><g id="varal">${flags}</g>
 <path d="M-250 420Q-40 350 90 334 200 312 312 336q130 24 340 80v100H-250z" fill="var(--hill)"/>
 <path d="M144 346q-11-34 0-62 11 28 0 62zM260 346q-11-34 0-62 11 28 0 62z" fill="var(--m3)"/>
 ${spot(1,torre(156)+torre(214)+box(180,262,40,68,0)+`<path d="M176 262q6-4 8-14 8 2 16-12 8 14 16 12 2 10 8 14z" fill="var(--wall)"/><circle cx="200" cy="257" r="5" fill="var(--win)"/><path d="M178 262h44v4h-44z" fill="#cf5a3c"/><path d="M190 330v-30a10 10 0 0 1 20 0v30z" fill="#1c5fa8"/><path d="M200 290v40" stroke="var(--wall)" stroke-width="1.500"/>`+w(183,274,9,14)+w(208,274,9,14)+tag(200,334,1))}
@@ -128,8 +131,20 @@ ${spot(2,box(278,304,84,46,20)+roof(278,304,84,26)+w(286,314,11,18)+w(341,314,11
 /* ---------- Telas ---------- */
 let gid="",gsel="";
 const V=["hoje","para-voce","guia","projetos","tarefas","cofre","ideias"];
-function route(){const h=location.hash.slice(1),g=h.startsWith("guia-")?h.slice(5):"";gid=g;gsel="";const v=g&&A&&guias().some(x=>x.id===g)?"guia":V.includes(h)&&h!=="guia"?h:"hoje";if(v==="guia")drawGuia();V.forEach(i=>$(i).hidden=i!==v);document.querySelectorAll("nav a").forEach(a=>a.hash==="#"+v?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));scrollTo(0,0)}
+function route(){const h=location.hash.slice(1),g=h.startsWith("guia-")?h.slice(5):"";gid=g;gsel="";const v=g&&A&&guias().some(x=>x.id===g)?"guia":V.includes(h)&&h!=="guia"?h:"hoje";if(v==="guia")drawGuia();V.forEach(i=>$(i).hidden=i!==v);document.querySelectorAll("nav a").forEach(a=>a.hash==="#"+v?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));document.querySelectorAll(".como").forEach(b=>b.classList.toggle("novo",!!A&&!viu(v)));telaAtual=v;scrollTo(0,0)}
 addEventListener("hashchange",route);
+
+/* ---------- Aprender: o que já foi visto acompanha a pessoa em todos os aparelhos ---------- */
+let telaAtual="hoje";
+const viu=v=>ajuste("viu").split("|").includes(v);
+function aprendeu(...L){const novos=L.filter(v=>!viu(v));if(novos.length)muda("ajustes","viu",{valor:[...ajuste("viu").split("|").filter(Boolean),...novos].join("|")})}
+const quadro=()=>new Promise(ok=>setTimeout(ok,60));
+const limpa=()=>{$("toast").hidden=true};
+async function irPara(v){if(telaAtual===v)return;if(v==="guia"){const g=guias()[0];if(!g)return;location.hash="#guia-"+g.id}else location.hash="#"+v;await quadro()}
+const comoUsar=()=>{const v=telaAtual;limpa();guiar([v],{ir:async()=>{},fim:()=>{aprendeu(v);marcaNovo()}})};
+const marcaNovo=()=>document.querySelectorAll(".como").forEach(b=>b.classList.toggle("novo",!viu(telaAtual)));
+const passear=()=>{limpa();guiar(V,{ir:irPara,fim:L=>{aprendeu("passeio",...L);location.hash="#hoje";marcaNovo()}})};
+const apresentacao=()=>apresentar({casa:house,ultimo:A?"Ver tela por tela":"Criar a minha Central",fim:A?passear:criar});
 
 const dlg=$("dlg");
 dlg.addEventListener("click",e=>{if(e.target===dlg&&!dlg.querySelector("form")||e.target.closest("[data-close]"))dlg.close()});
@@ -145,10 +160,10 @@ const prazo=(t,ok,f)=>t.due&&!ok?(t.due<today()?`<span class="late">${f?"Atrasad
 const linha=(t,meio,f)=>{const ok=done(t);return`<li><button class="ck ${ok?"on":""}" data-${ok?"undo":"do"}="${t.coll}/${esc(t.id)}" aria-label="${ok?"Reabrir":"Marcar como feito"}: ${esc(t.name)}"><i></i></button><div><h3><button class="tt" data-edit="${t.coll}/${esc(t.id)}">${esc(t.name)}</button></h3>${ok?"":meio}<p class="m">${[prazo(t,ok,f),ok?(f?"Feita":"Feito")+" em "+br(t.feito):esc(t.sit),esc(t.who),A_(t.link,'style="color:var(--blue);font-weight:600"')].filter(Boolean).join(" · ")}</p></div></li>`};
 function draw(){
   const P=projects(),L=tasks(),now=today(),eu=norm(ajuste("nome").split(" ")[0]||"eu");scene();
-  $("novo").hidden=P.length+L.length>0;
+  $("novo").hidden=P.length+L.length>0;$("convite").hidden=viu("passeio");
   const can=L.filter(t=>!done(t)&&!t.grupo&&norm(t.sit)==="a fazer"&&(!t.who||norm(t.who).includes(eu))&&/^[12]/.test(t.pri)).sort((a,b)=>a.pri.localeCompare(b.pri)||!a.din-!b.din);
   const t=can.length?can[skip%can.length]:null;
-  $("passo").innerHTML=t?`<p class="eb">Seu próximo passo${t.due?t.due<now?", atrasado desde "+br(t.due):t.due===now?", para hoje":", até "+br(t.due):""}</p><h2>${esc(t.name)}</h2><p class="n">${esc(t.next)}</p><div class="btns"><button class="b" data-do="tarefas/${esc(t.id)}">Já fiz</button>${can.length>1?'<button class="b lt" data-skip>Ver outro</button>':""}</div>`:P.length+L.length?`<p class="eb">Tudo em dia</p><h2>Nada depende de você agora</h2><p class="n">Aproveite. Se vier uma ideia, guarde em Ideias.</p>`:`<p class="eb">Central pronta</p><h2>A cidade ainda está vazia</h2><p class="n">Assim que seus projetos chegarem, as casas aparecem aqui.</p>`;
+  $("passo").innerHTML=t?`<p class="eb">Seu próximo passo${t.due?t.due<now?", atrasado desde "+br(t.due):t.due===now?", para hoje":", até "+br(t.due):""}</p><h2>${esc(t.name)}</h2><p class="n">${esc(t.next)}</p><div class="btns"><button class="b" data-do="tarefas/${esc(t.id)}">Já fiz</button>${can.length>1?'<button class="b lt" data-skip>Ver outro</button>':""}</div>`:P.length+L.length?`<p class="eb">Tudo em dia</p><h2>Nada depende de você agora</h2><p class="n">Aproveite. Se vier uma ideia, guarde em Ideias.</p>`:`<p class="eb">Central pronta</p><h2>A cidade ainda está vazia</h2><p class="n">Crie o primeiro projeto e a primeira casa aparece.</p>`;
   const M=[...L.filter(x=>!done(x)),...P].filter(x=>x.din>0).sort((a,b)=>a.din-b.din);$("grana").hidden=!M.length;
   $("money").innerHTML=M.map(x=>{const inner=`<h3>${esc(x.name)}</h3><p>${esc(x.why)}</p><p class="m">${esc(x.next)}</p>`;return`<li><svg class="coin" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="28" r="23" fill="#c98d12"/><circle cx="26" cy="25" r="23" fill="#ffc93c"/><circle cx="26" cy="25" r="17" fill="none" stroke="#c98d12" stroke-width="2"/><text x="26" y="31" text-anchor="middle" font-size="16" font-weight="800" font-family="Gabarito,sans-serif" fill="#14283a">R$</text></svg><button ${x.proj?`data-open="${esc(x.id)}"`:`data-edit="tarefas/${esc(x.id)}"`}>${inner}</button></li>`}).join("");
   const R=steps();$("rota").hidden=!R.length;
@@ -161,6 +176,7 @@ function draw(){
   $("ptxt").textContent=(n?n===1?"1 casa espera você. ":n+" casas esperam você. ":"Nenhuma casa espera você. ")+"Toque para entrar.";
   $("ruas").innerHTML=RUA.map((r,i)=>{const G=main.filter(p=>rank(p.sit)===i);return G.length?`<section class="rua"><h2>${r}<span>${G.length}</span></h2><div class="casas">${G.map(casa).join("")}</div></section>`:""}).join("")+grupos.map(g=>`<section class="rua"><h2>${esc(g)}<span>para depois</span></h2><div class="casas">${P.filter(p=>p.grupo===g).map(casa).join("")}</div></section>`).join("")||'<p class="vazio">Nenhum projeto ainda.</p>';
   const openD=new Set([...document.querySelectorAll("#tasks details[open]")].map(d=>d.dataset.k)),has=(t,w)=>w==="eu"?!t.who||norm(t.who).includes(eu):norm(t.who).includes(w),openT=L.filter(t=>!done(t)&&!t.grupo),D=L.filter(done),show=openT.filter(t=>who==="Todas"||has(t,who));
+  $("who").hidden=!L.some(t=>norm(t.who).includes("claude"));if($("who").hidden)who="Todas";
   $("who").innerHTML=[["Todas","Todas",openT.length],["eu","Suas",openT.filter(t=>has(t,"eu")).length],["claude","Do Claude",openT.filter(t=>has(t,"claude")).length]].map(([v,l,n])=>`<button data-who="${v}" aria-pressed="${who===v}">${l} ${n}</button>`).join("");
   $("ttxt").textContent=D.length+(D.length===1?" já resolvida":" já resolvidas")+". Toque no círculo quando terminar outra.";
   const item=t=>linha(t,`<p>${esc(t.next)}</p>`,true),fold=(k,h,G)=>G.length?`<details data-k="${esc(k)}" ${openD.has(k)?"open":""}><summary>${esc(h)} (${G.length})</summary><ul class="solta">${G.map(item).join("")}</ul></details>`:"";
@@ -255,14 +271,25 @@ const copiarCodigo=()=>copiar("Código da minha Central: "+pub,"Código copiado.
 function baixar(nome,texto){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([texto],{type:"text/plain"}));a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)}
 
 /* ---------- Ajustes ---------- */
+function cidade(nova){
+  const P=projects(),T3=["No centro","À esquerda","À direita"],K=[1,0,2],E=lugares(),de=k=>E[k]&&P.find(p=>norm(p.name).includes(norm(E[k])));
+  mostrar(`<form class="in" id="fc"><h2 id="dt" style="font-size:26px">${nova?"Sua Central está pronta":"Sua cidade"}</h2><label for="c-n">Como você quer ser chamado?</label><input id="c-n" maxlength="40" autocomplete="off" value="${esc(ajuste("nome"))}">${P.length?`<h3 style="margin-top:22px">No alto do morro</h3>`+K.map((k,i)=>`<label for="c-${k}">${T3[i]}</label><select id="c-${k}"><option value="">Vazio</option>${P.map(p=>`<option value="${esc(p.id)}" ${de(k)?.id===p.id?"selected":""}>${esc(p.name)}</option>`).join("")}</select>`).join(""):""}<p class="erro" id="en" aria-live="polite" style="margin-top:12px"></p><div class="btns"><button class="b">Salvar</button><button type="button" class="b lt" data-close>${nova?"Pular":"Cancelar"}</button></div></form>`);
+  $("fc").onsubmit=e=>{e.preventDefault();const n=$("c-n").value.trim();if(secret(n))return $("en").textContent="Isso parece uma senha, chave ou frase de recuperação, então não salvei.";
+    // Quem não mudou de lugar mantém o nome curto que já tinha.
+    const v=P.length?[0,1,2].map(k=>{const id=$("c-"+k).value;return id===(de(k)?.id||"")?E[k]||"":(P.find(p=>p.id===id)?.name||"").replaceAll("|","/")}).join("|"):"";
+    dlg.close();if(P.length&&v!==E.join("|"))N.mudar(A.itens,"ajustes","vital",{valor:v});if(n!==ajuste("nome")||P.length)muda("ajustes","nome",{valor:n});toast("Salvo")};
+}
 function ajustes(){
   const n=A.diario.length;
   mostrar(`<div class="in"><h2 id="dt" style="font-size:26px;margin-bottom:18px">Ajustes e cópia</h2>
+<section class="grupo"><h3>Sua cidade</h3><p>O seu nome e os três projetos do alto do morro.</p><div class="btns"><button class="b lt" id="j-cidade">Mudar</button></div></section>
+<section class="grupo"><h3>Aprender a usar</h3><p>Veja a apresentação ou passeie por todas as telas.</p><div class="btns"><button class="b lt" id="j-ap">Ver a apresentação</button><button class="b lt" id="j-pas">Passear pelas telas</button></div></section>
 <section class="grupo"><h3>Contar ao Claude</h3><p>${n?`${n===1?"1 mudança sua":n+" mudanças suas"} desde a última vez. Copie e cole na conversa.`:"Nenhuma mudança nova sua para contar."}</p><p class="m">O mapa do cofre nunca entra neste resumo.</p><div class="btns">${n?'<button class="b" id="j-resumo">Copiar resumo</button>':""}<button class="b lt" data-codigo>Copiar código</button></div></section>
 <section class="grupo"><h3>Cópia de segurança</h3><p>Um arquivo trancado com tudo. Só abre com as suas 12 palavras.</p><div class="btns"><button class="b" id="j-copia">Baixar cópia</button><button class="b lt" id="j-volta">Trazer uma cópia</button><input type="file" id="j-arq" accept=".txt,text/plain" hidden></div></section>
 <section class="grupo"><h3>Servidores</h3><p>Sua Central fica trancada em vários servidores. Se um cair, os outros respondem.</p><ul id="srv"></ul><div class="btns"><button class="b lt" id="j-teste">Testar os servidores</button></div></section>
 <section class="grupo"><h3>Sair deste aparelho</h3><p>Tira a Central daqui. Para voltar, você vai precisar das 12 palavras.</p><div class="btns"><button class="b lt" id="j-trancar">Só trancar agora</button><button class="b lt" id="j-sair" style="color:var(--red)">Tirar deste aparelho</button></div></section>
 <div class="btns"><button class="b lt" data-close>Fechar</button></div></div>`);
+  $("j-cidade").onclick=()=>cidade();$("j-ap").onclick=()=>{dlg.close();apresentacao()};$("j-pas").onclick=()=>{dlg.close();passear()};
   if(n)$("j-resumo").onclick=async()=>{const q=A.diario.length;if(await copiar("Mudanças na minha Central:\n"+[...A.diario,...pega("ideias").filter(i=>i.em>(ajusteLocal()||"")).map(i=>"Ideia: "+i.texto)].join("\n"),"Resumo copiado. Cole na conversa com o Claude.")){A.diario=A.diario.slice(q);A.contado=new Date().toISOString();salvar();dlg.close()}};
   $("j-copia").onclick=async()=>{baixar(`central-${today()}.txt`,JSON.stringify({tipo:"central",v:1,...(await T.trancar(local,JSON.stringify({itens:A.itens})))}));toast("Cópia baixada. Guarde em outro lugar além deste aparelho.")};
   $("j-volta").onclick=()=>$("j-arq").click();
@@ -281,7 +308,8 @@ async function testar(){
 
 /* ---------- Toques ---------- */
 document.addEventListener("keydown",e=>{const g=e.target.closest?.(".lugar[data-open]");if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();abrirProjeto(g.dataset.open)}});
-document.addEventListener("click",e=>{const b=e.target.closest("[data-do],[data-undo],[data-open],[data-del],[data-skip],[data-key],[data-edit],[data-novo],[data-who],[data-codigo],[data-guia],[data-passo]");if(!b||!A)return;const d=b.dataset;
+document.addEventListener("click",e=>{const b=e.target.closest("[data-do],[data-undo],[data-open],[data-del],[data-skip],[data-key],[data-edit],[data-novo],[data-who],[data-codigo],[data-guia],[data-passo],[data-como],[data-passeio]");if(!b||!A)return;const d=b.dataset;
+  if("como"in d)return comoUsar();if(d.passeio)return d.passeio==="sim"?apresentacao():aprendeu("passeio");
   if(d.guia){location.hash="#guia-"+d.guia;return}
   if(d.passo){gsel=d.passo;drawGuia();$("gpasso").scrollIntoView({block:"center"});return}
   if(d.open)abrirProjeto(d.open);else if("skip"in d){skip++;draw();document.querySelector("[data-skip]")?.focus()}
@@ -305,7 +333,7 @@ function inicio(){
   const t=ler(TRANCA);
   if(t&&t.modo==="digital"){porta(`<h1>Sua Central</h1><p>Trancada neste aparelho.</p>${ERRO}<div class="btns"><button class="b" id="p-abrir">Abrir com a digital</button></div><button class="lk" id="p-pal">Entrar com as 12 palavras</button>`);$("p-abrir").onclick=()=>destrancar(t)}
   else if(t&&t.modo==="senha"){porta(`<h1>Sua Central</h1><form id="p-f"><label for="p-s">Senha deste aparelho</label><input type="password" id="p-s" autocomplete="current-password">${ERRO}<div class="btns"><button class="b" id="p-abrir">Abrir</button></div></form><button class="lk" id="p-pal">Entrar com as 12 palavras</button>`);$("p-f").onsubmit=e=>{e.preventDefault();destrancar(t,$("p-s").value)}}
-  else{porta(`<h1>Sua Central</h1><p>Projetos, tarefas e ideias num lugar só seu. A página é pública, mas o que está dentro só abre com as suas 12 palavras.</p><div class="btns"><button class="b" id="p-criar">Criar a minha Central</button><button class="b lt" id="p-pal">Já tenho as 12 palavras</button></div><p class="soft sm" style="margin-top:14px">Criar é só na primeira vez. Nos outros aparelhos, use as mesmas palavras.</p>`);$("p-criar").onclick=criar}
+  else{porta(`<h1>Sua Central</h1><p>Projetos, tarefas e ideias num lugar só seu. A página é pública, mas o que está dentro só abre com as suas 12 palavras.</p><div class="btns"><button class="b" id="p-criar">Criar a minha Central</button><button class="b lt" id="p-ver">Como funciona?</button></div><button class="lk" id="p-pal">Já tenho as 12 palavras</button>`);$("p-criar").onclick=criar;$("p-ver").onclick=apresentacao}
   $("p-pal").onclick=digitar;
 }
 async function destrancar(t,senha){
@@ -330,12 +358,12 @@ function digitar(){
     if(x.length)return falha(`Não conheço ${x.length===1?"a palavra":"as palavras"}: ${x.slice(0,3).join(", ")}.`);if(n!==12)return falha(`Você escreveu ${n} de 12 palavras.`);
     if(!N.palavrasValidas(t))return falha("Alguma palavra está trocada ou fora de ordem. Confira no papel.");escolher(t)};
 }
-async function escolher(p){
+async function escolher(p,nova){
   const dig=await T.temDigital();
   const comSenha=()=>{porta(`<h1>Senha deste aparelho</h1><p>Vale só aqui, com 12 letras ou mais. Se esquecer, você entra com as 12 palavras.</p><form id="p-f"><label for="p-s">Senha</label><input id="p-s" type="text" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" class="lk" id="p-sug">Sugerir uma senha</button>${ERRO}<div class="btns"><button class="b">Trancar e entrar</button></div></form>`);
     $("p-sug").onclick=()=>{$("p-s").value=N.sugerirSenha()};
     $("p-f").onsubmit=async e=>{e.preventDefault();const s=$("p-s").value,b=e.submitter;if(T.senhaFraca(s))return falha("Muito curta ou repetida. Use 12 letras ou mais, ou toque em Sugerir.");if(b)b.disabled=true;await fechar(()=>T.criarComSenha(s,p));if(b)b.disabled=false}};
-  const fechar=async f=>{let t;try{t=await f()}catch(e){return falha(e&&e.semPrf?e.message:"Não deu certo. Tente de novo ou use uma senha.")}if(!gravar(TRANCA,t))return falha("Este navegador não deixa guardar. Saia da janela anônima e tente de novo.");navigator.storage?.persist?.().catch(()=>{});await entrar(p)};
+  const fechar=async f=>{let t;try{t=await f()}catch(e){return falha(e&&e.semPrf?e.message:"Não deu certo. Tente de novo ou use uma senha.")}if(!gravar(TRANCA,t))return falha("Este navegador não deixa guardar. Saia da janela anônima e tente de novo.");navigator.storage?.persist?.().catch(()=>{});await entrar(p);if(nova&&sk)cidade(true)};
   if(!dig)return comSenha();
   porta(`<h1>Como abrir neste aparelho?</h1><p>Assim você não digita as 12 palavras toda vez.</p>${ERRO}<div class="btns"><button class="b" id="p-d">Usar a digital</button><button class="b lt" id="p-n">Usar uma senha</button></div>`);
   $("p-d").onclick=async()=>{$("p-d").disabled=true;await fechar(()=>T.criarComDigital(p));if($("p-d"))$("p-d").disabled=false};$("p-n").onclick=comSenha;

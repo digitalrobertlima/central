@@ -35,13 +35,16 @@ const foto = (p, n) => p.screenshot({ path: `test/telas/${n}.jpg`, type: 'jpeg' 
 
 /* 1. Celular novo: cria, anota, confere, tranca com a digital */
 const cel = await aparelho('celular', { digital: true }); await foto(cel, '1-porta');
-await cel.click('#p-criar'); const palavras = (await cel.locator('#pal li').allInnerTexts()).map((t) => t.replace(/^\d+\s*/, '').trim()); assert.equal(palavras.length, 12); await foto(cel, '2-palavras');
+/* Apresentação: quatro cenas, dá para mexer, e termina em criar */
+await cel.click('#p-ver'); await cel.waitForTimeout(900); await foto(cel, '1-cena-a'); await cel.click('#ap-vai'); assert.match(await cel.textContent('#ap-placa'), /Precisa de você/); await cel.click('#ap-casa'); assert.match(await cel.textContent('#ap-placa'), /Em andamento/); await foto(cel, '1-cena-b');
+await cel.click('#ap-vai'); await cel.click('.passos button >> nth=1'); await cel.click('.passos button >> nth=0'); assert.equal(await cel.locator('#ap-varal path').count(), 2); await cel.waitForTimeout(600); await foto(cel, '1-cena-c'); await cel.click('#ap-volta'); await cel.click('#ap-vai'); await cel.click('#ap-vai'); await cel.waitForTimeout(1200); await foto(cel, '1-cena-d');
+await cel.click('#ap-vai'); const palavras = (await cel.locator('#pal li').allInnerTexts()).map((t) => t.replace(/^\d+\s*/, '').trim()); assert.equal(palavras.length, 12); await foto(cel, '2-palavras');
 await cel.click('#p-ok'); const campos = cel.locator('#p-f input'); assert.equal(await campos.count(), 3);
 await campos.first().fill('errada'); await cel.click('#p-f .b'); assert.match(await cel.textContent('#perro'), /diferente/);
 for (let i = 0; i < 3; i++) { const n = Number((await campos.nth(i).getAttribute('id')).slice(1)); await campos.nth(i).fill(palavras[n]); }
-await cel.click('#p-f .b'); await cel.click('#p-d'); await cel.waitForSelector('#porta', { state: 'hidden' }); await emDia(cel); await foto(cel, '3-vazia');
+await cel.click('#p-f .b'); await cel.click('#p-d'); await cel.waitForSelector('#fc'); await cel.fill('#c-n', 'Bia'); await foto(cel, '3-nome'); await cel.click('#fc .b'); await emDia(cel); assert.match(await cel.textContent('#oi'), /, Bia$/); await foto(cel, '3-vazia'); await cel.click('#cena .como'); assert.ok(await cel.isVisible('.balao')); await cel.keyboard.press('Escape');
 const guardado = await cel.evaluate(() => JSON.stringify({ ...localStorage })); assert.ok(!palavras.every((w) => guardado.includes(w)), 'palavras não ficam abertas');
-await cel.click('#novo [data-codigo]'); const pub = (await cel.evaluate(() => navigator.clipboard.readText())).match(/[0-9a-f]{64}/)[0];
+await cel.click('#novo summary'); await cel.click('#novo [data-codigo]'); const pub = (await cel.evaluate(() => navigator.clipboard.readText())).match(/[0-9a-f]{64}/)[0];
 
 /* 2. O Claude manda itens pela caixa, só com o código público */
 const ops = [['ajustes', 'nome', { valor: 'Ana' }], ['ajustes', 'vital', { valor: 'Ponte|Farol|Horta' }],
@@ -56,6 +59,18 @@ for (const v of ['hoje', 'para-voce', 'projetos', 'tarefas', 'cofre', 'ideias'])
 await ir(cel, 'para-voce'); assert.equal(await cel.locator('#itens a').count(), 1, 'link perigoso não vira botão'); assert.equal(await cel.locator('#tasks b').count(), 0);
 await ir(cel, 'hoje'); await cel.click('.lugar >> nth=0'); assert.match(await cel.textContent('#dlg'), /Farol/); await foto(cel, '5-projeto'); await cel.click('[data-close]');
 
+/* Como usar: o convite, o passeio por todas as telas e a ajuda de uma tela só */
+await ir(cel, 'projetos'); await cel.waitForSelector('#projetos .como.novo'); await ir(cel, 'hoje'); await cel.click('#convite [data-passeio=sim]'); for (let i = 0; i < 4; i++) await cel.click('#ap-vai');
+await cel.waitForSelector('#foco .balao'); const vistas = []; for (let i = 0; i < 30; i++) {
+  await cel.waitForTimeout(420); const t = await cel.textContent('#fo-t'); vistas.push(t);
+  const q = await cel.evaluate(() => { const b = document.querySelector('.balao').getBoundingClientRect(); const f = document.querySelector('.furo').getBoundingClientRect(); return { dentro: b.top >= 0 && b.bottom <= innerHeight + 1 && b.left >= 0 && b.right <= innerWidth, cobre: b.top < f.bottom - 1 && b.bottom > f.top + 1 }; });
+  assert.ok(q.dentro, `balão fora da tela: ${t}`); assert.ok(!q.cobre, `balão em cima do que explica: ${t}`); await foto(cel, `4-foco-${String(i).padStart(2, '0')}`);
+  const fim = await cel.textContent('#fo-vai') === 'Entendi'; await cel.click('#fo-vai'); if (fim) break;
+}
+assert.ok(vistas.length > 14, vistas.join()); assert.equal(vistas.at(-1), 'Solte a ideia'); await cel.waitForSelector('#hoje:not([hidden])'); assert.ok(await cel.isHidden('#convite'));
+await ir(cel, 'projetos'); await cel.click('#projetos .como'); assert.equal(await cel.textContent('#fo-t'), 'As ruas'); await cel.click('#fo-vai'); await cel.click('#fo-volta'); await cel.keyboard.press('Escape'); assert.equal(await cel.locator('#projetos .como.novo').count(), 0);
+await cel.click('#aj'); await cel.click('#j-cidade'); await cel.selectOption('#c-0', 'loja'); await cel.click('#fc .b'); await ir(cel, 'hoje'); assert.match(await cel.textContent('#cena'), /Loja/); assert.match(await cel.textContent('#cena'), /Farol/);
+
 /* Passo a passo: um por vez, e lembra onde parou */
 await ir(cel, 'hoje'); assert.match(await cel.textContent('#continuar'), /0\/3.*Comece: Baixar o manual/); await cel.click('#continuar .cont'); await cel.waitForSelector('#guia:not([hidden])'); await foto(cel, '5-guia-a');
 await cel.click('#gpasso [data-do]'); assert.match(await cel.textContent('#gpasso'), /Passo 2 de 3Lixar/); await foto(cel, '5-guia-b'); await cel.click('#trilha button >> nth=0'); assert.match(await cel.textContent('#gpasso'), /Não estava pronto/); await cel.click('#trilha button >> nth=2'); assert.match(await cel.textContent('#gpasso'), /Pintar/);
@@ -67,7 +82,7 @@ const pc = await aparelho('pc', { w: 1280, h: 860 }); await pc.click('#p-pal'); 
 await pc.fill('#p-w', palavras.join(' ')); await pc.click('#p-f .b'); await pc.fill('#p-s', 'curta'); await pc.click('#p-f .btns .b'); assert.match(await pc.textContent('#perro'), /curta/i);
 await pc.click('#p-sug'); const senha = await pc.inputValue('#p-s'); await pc.click('#p-f .btns .b'); await pc.waitForSelector('#porta', { state: 'hidden' }); await emDia(pc); await pc.waitForSelector('text=Comprar tinta'); assert.match(await pc.textContent('#continuar'), /2\/3/, 'o computador sabe onde o celular parou'); await foto(pc, '6-pc');
 await pc.click('#passo [data-do]'); await pc.waitForTimeout(1300); await emDia(pc); await ir(cel, 'hoje'); await cel.click('#reload'); await cel.waitForFunction(() => /corda/.test(document.querySelector('#passo').textContent)); assert.match(await cel.textContent('#fases summary'), /1 de 1/, 'marca nos dois lugares');
-await ir(cel, 'tarefas'); await cel.click('[data-novo=tarefas]'); await foto(cel, '7-nova'); await cel.fill('#e-tarefa', 'Minha tarefa'); await cel.fill('#e-link', 'http://x'); await cel.click('#fe .b'); assert.match(await cel.textContent('#en'), /https/);
+await ir(cel, 'tarefas'); await cel.click('#tarefas [data-novo=tarefas]'); await foto(cel, '7-nova'); await cel.fill('#e-tarefa', 'Minha tarefa'); await cel.fill('#e-link', 'http://x'); await cel.click('#fe .b'); assert.match(await cel.textContent('#en'), /https/);
 await cel.fill('#e-link', ''); await cel.fill('#e-proximo', 'senha: abc'); await cel.click('#fe .b'); assert.match(await cel.textContent('#en'), /não salvei/); await cel.fill('#e-proximo', 'Começar'); await cel.click('#fe .b'); await cel.waitForSelector('#tasks >> text=Minha tarefa');
 await cel.click('#tasks .tt >> text=Minha tarefa'); await cel.click('#ex'); assert.equal(await cel.locator('#tasks >> text=Minha tarefa').count(), 0); await cel.click('#toast button'); await cel.waitForSelector('#tasks >> text=Minha tarefa');
 await ir(cel, 'ideias'); await cel.fill('#idea', palavras.join(' ')); await cel.click('#save'); assert.match(await cel.textContent('#inote'), /não guardei/); await cel.fill('#idea', 'Ideia boa'); await cel.click('#save'); await cel.waitForSelector('#ilist >> text=Ideia boa');
@@ -93,8 +108,10 @@ const tudo = JSON.stringify([...rede.docs.values()].map((d) => [...d.values()]))
 
 /* 7. Não abre dentro de outra página nem aberta por outra. Tamanhos e modo escuro */
 await pc.evaluate((u) => { window.open(u); }, URL0); await pc.waitForTimeout(800); assert.match(await pc.context().pages()[1].textContent('#pc'), /Abra pelo endereço/);
-for (const [n, w, h, esquema] of [['estreito', 360, 640, 'dark'], ['tablet', 760, 900, 'light']]) {
-  const p = await aparelho(n, { w, h, esquema }); await p.click('#p-pal'); await p.fill('#p-w', palavras.join(' ')); await p.click('#p-f .b'); await p.fill('#p-s', senha); await p.click('#p-f .btns .b'); await p.waitForSelector('#porta', { state: 'hidden' }); await emDia(p);
+for (const [n, w, h, esquema] of [['estreito', 360, 640, 'dark'], ['tablet', 760, 900, 'light'], ['largo', 1280, 720, 'light']]) {
+  const p = await aparelho(n, { w, h, esquema }); await p.click('#p-ver');
+  for (let i = 0; i < 4; i++) { await p.waitForTimeout(1200); await foto(p, `${n}-cena-${i}`); assert.ok(await p.evaluate(() => document.getElementById('ap').scrollWidth <= innerWidth), `${n} cena ${i}`); if (i < 3) await p.click('#ap-vai'); }
+  await p.click('#ap-pula'); await p.click('#p-pal'); await p.fill('#p-w', palavras.join(' ')); await p.click('#p-f .b'); await p.fill('#p-s', senha); await p.click('#p-f .btns .b'); await p.waitForSelector('#porta', { state: 'hidden' }); await emDia(p);
   for (const v of ['hoje', 'para-voce', 'projetos', 'tarefas', 'cofre', 'ideias']) { await ir(p, v); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${n} ${v} passa da largura`); await foto(p, `${n}-${v}`); }
   await ir(p, 'hoje'); await p.click('#continuar .cont'); await p.waitForSelector('#guia:not([hidden])'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await foto(p, `${n}-guia`);
 }

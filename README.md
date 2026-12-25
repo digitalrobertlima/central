@@ -16,6 +16,17 @@ Painel pessoal de projetos, tarefas, ideias e passo a passo. Abre no celular e n
 <tr><td align="center"><b>Porta</b><br>Só abre com as 12 palavras</td><td align="center"><b>Hoje</b><br>O que fazer agora</td><td align="center"><b>Passo a passo</b><br>Lembra onde você parou</td><td align="center"><b>Cidade</b><br>Cada casa é um projeto</td></tr>
 </table>
 
+Quem chega pela primeira vez vê uma apresentação de quatro cenas, em que dá para tocar. Depois, o botão **?** de cada tela acende uma parte por vez e explica o que ela faz.
+
+<table>
+<tr>
+<td><img src="docs/telas/cena-1.jpg" alt="Cena 1, de manhã: cada projeto é uma casa"></td>
+<td><img src="docs/telas/cena-2.jpg" alt="Cena 2, de dia: a casa em obra mostra que o projeto está em andamento"></td>
+<td><img src="docs/telas/cena-3.jpg" alt="Cena 3, à tarde: dois passos marcados viraram duas bandeirinhas"></td>
+<td><img src="docs/telas/cena-4.jpg" alt="Cena 4, à noite: a lua é uma fechadura e só você tem a chave"></td>
+</tr>
+</table>
+
 O céu acompanha a hora do dia, e cada tarefa feita vira uma bandeirinha na praça.
 
 <p align="center"><img src="docs/telas/noite.jpg" width="820" alt="A mesma tela à noite, no modo escuro"></p>
@@ -73,6 +84,6 @@ npm test        # regras, criptografia e telas, com servidores simulados (precis
 node tools/fotos.mjs   # tira de novo as fotos deste README, com dados inventados
 ```
 
-`app.js` e `sw.js` são gerados: mude `src/` e gere de novo. Ao trocar um servidor, mude `src/config.js` e a linha `Content-Security-Policy` do `index.html`.
+`app.js` e `sw.js` são gerados: mude `src/` e gere de novo. Os textos da apresentação e do botão **?** estão em `src/passeio.js`. Ao trocar um servidor, mude `src/config.js` e a linha `Content-Security-Policy` do `index.html`.
 
 Código de terceiros dentro de `app.js`: nostr-tools (domínio público), @noble e @scure (MIT). Letras Figtree e Gabarito (SIL OFL 1.1), em `fontes/`.
