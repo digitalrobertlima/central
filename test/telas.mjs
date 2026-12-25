@@ -1,0 +1,101 @@
+/* Usa a Central inteira num navegador de verdade, com servidores Nostr e caixa simulados. Precisa do Playwright instalado. */
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
+import * as N from '../src/nucleo.js';
+
+const require = createRequire(import.meta.url);
+let pw; try { pw = require('playwright'); } catch { pw = require(`${execSync('npm root -g', { encoding: 'utf8' }).trim()}/playwright`); }
+const TIPO = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', woff2: 'font/woff2', webmanifest: 'application/manifest+json' };
+const srv = createServer((q, r) => { const c = new URL(q.url, 'http://x').pathname.replace('/central/', '') || 'index.html'; if (!existsSync(c)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': TIPO[c.split('.').pop()] || 'text/plain' }); return r.end(readFileSync(c)); });
+await new Promise((ok) => { srv.listen(0, ok); }); const URL0 = `http://localhost:${srv.address().port}/central/`;
+mkdirSync('test/telas', { recursive: true });
+
+const rede = { docs: new Map(), fora: false, caixa: null };
+const nav = await pw.chromium.launch(); const erros = [];
+async function aparelho(nome, { w = 390, h = 844, esquema = 'light', digital = false } = {}) {
+  const c = await nav.newContext({ viewport: { width: w, height: h }, colorScheme: esquema, timezoneId: 'America/Sao_Paulo', locale: 'pt-BR', serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] });
+  await c.routeWebSocket(/^wss:/, (ws) => {
+    if (rede.fora) { ws.close(); return; }
+    const meu = ws.url(); if (!rede.docs.has(meu)) rede.docs.set(meu, new Map()); const D = rede.docs.get(meu);
+    ws.onMessage((t) => { const m = JSON.parse(t);
+      if (m[0] === 'EVENT') { const e = m[1]; const k = e.pubkey + e.tags[0][1]; const a = D.get(k); const ok = N.verifyEvent(e) && (!a || e.created_at > a.created_at); if (ok) D.set(k, e); ws.send(JSON.stringify(['OK', e.id, ok, ok ? '' : 'replaced: have newer'])); }
+      if (m[0] === 'REQ') { for (const e of D.values()) if (m[2].authors.includes(e.pubkey) && m[2]['#d'].includes(e.tags[0][1])) ws.send(JSON.stringify(['EVENT', m[1], e])); ws.send(JSON.stringify(['EOSE', m[1]])); } });
+  });
+  await c.route('https://raw.githubusercontent.com/**', (r) => (rede.caixa ? r.fulfill({ json: rede.caixa, headers: { 'access-control-allow-origin': '*' } }) : r.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' } })));
+  const p = await c.newPage(); p.on('pageerror', (e) => erros.push(`${nome}: ${e.message}`)); p.on('console', (m) => { if (m.type() === 'error' && !/404|WebSocket/.test(m.text())) erros.push(`${nome}: ${m.text()}`); });
+  if (digital) { const s = await c.newCDPSession(p); await s.send('WebAuthn.enable'); await s.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } }); }
+  await p.goto(URL0); return p;
+}
+const emDia = (p) => p.waitForFunction(() => /^Em dia/.test(document.getElementById('when').textContent), null, { timeout: 30000 });
+const ir = (p, v) => p.click(`nav a[href="#${v}"]`);
+const foto = (p, n) => p.screenshot({ path: `test/telas/${n}.jpg`, type: 'jpeg' });
+
+/* 1. Celular novo: cria, anota, confere, tranca com a digital */
+const cel = await aparelho('celular', { digital: true }); await foto(cel, '1-porta');
+await cel.click('#p-criar'); const palavras = (await cel.locator('#pal li').allInnerTexts()).map((t) => t.replace(/^\d+\s*/, '').trim()); assert.equal(palavras.length, 12); await foto(cel, '2-palavras');
+await cel.click('#p-ok'); const campos = cel.locator('#p-f input'); assert.equal(await campos.count(), 3);
+await campos.first().fill('errada'); await cel.click('#p-f .b'); assert.match(await cel.textContent('#perro'), /diferente/);
+for (let i = 0; i < 3; i++) { const n = Number((await campos.nth(i).getAttribute('id')).slice(1)); await campos.nth(i).fill(palavras[n]); }
+await cel.click('#p-f .b'); await cel.click('#p-d'); await cel.waitForSelector('#porta', { state: 'hidden' }); await emDia(cel); await foto(cel, '3-vazia');
+const guardado = await cel.evaluate(() => JSON.stringify({ ...localStorage })); assert.ok(!palavras.every((w) => guardado.includes(w)), 'palavras não ficam abertas');
+await cel.click('#novo [data-codigo]'); const pub = (await cel.evaluate(() => navigator.clipboard.readText())).match(/[0-9a-f]{64}/)[0];
+
+/* 2. O Claude manda itens pela caixa, só com o código público */
+const ops = [['ajustes', 'nome', { valor: 'Ana' }], ['ajustes', 'vital', { valor: 'Ponte|Farol|Horta' }],
+  ['projetos', 'farol', { projeto: 'Farol', situacao: 'Precisa de você', proximo: 'Pintar', prioridade: '1. Urgente', link: 'https://example.com/a', botao: 'Abrir página' }], ['projetos', 'ponte', { projeto: 'Ponte', situacao: 'Em andamento', dinheiro: 1, porque: 'Rende logo.', proximo: 'Medir', prioridade: '2. Esta semana' }], ['projetos', 'horta', { projeto: 'Horta', situacao: 'No ar', prioridade: '3. Este mês' }], ['projetos', 'loja', { projeto: 'Loja', situacao: 'Parado', grupo: 'Bairro da loja', prioridade: '4. Sem pressa' }],
+  ['tarefas', 'tinta', { tarefa: 'Comprar tinta', proximo: 'Ir à loja', prioridade: '1. Urgente', situacao: 'A fazer', quem: 'Ana', prazo: '2020-01-02' }], ['tarefas', 'corda', { tarefa: 'Achar <b>corda</b>', proximo: 'Procurar', prioridade: '2. Esta semana', situacao: 'A fazer', quem: 'Ana e Claude' }], ['roadmap', 'tinta', { fase: '1. Começo', tarefa: 'Comprar tinta', meta: 'Tinta em casa', situacao: 'A fazer', quem: 'Ana', ordem: 1 }], ['roadmap', 'fim', { fase: '2. Depois', tarefa: 'Festa', situacao: 'A fazer', ordem: 2 }],
+  ['guias', 'barco', { titulo: 'Consertar o barco', porque: 'Um passo por vez.', ordem: 1 }], ['passos', 'barco-1', { guia: 'barco', titulo: 'Baixar o manual', texto: 'Abra a página.\nToque em Baixar.', aviso: 'Deixe só um pendrive encaixado.', botao: 'Abrir a página', url: 'https://example.com/m', ordem: 1 }], ['passos', 'barco-2', { guia: 'barco', titulo: 'Lixar', ordem: 2 }], ['passos', 'barco-3', { guia: 'barco', titulo: 'Pintar', ordem: 3 }],
+  ['paravoce', 'a', { titulo: 'Aprovar o site', porque: 'Um toque.', botao: 'Abrir no GitHub', url: 'https://example.com', ordem: 1 }], ['paravoce', 'b', { titulo: 'Link ruim', porque: 'Não abre.', url: 'javascript:alert(1)', ordem: 2 }], ['cofre', 'k', { oque: 'Códigos', onde: '', criada: '1' }]].map(([coll, id, campos]) => ({ coll, id, campos }));
+rede.caixa = { v: 1, envelopes: [N.fecharEnvelope(pub, ops), N.fecharEnvelope(N.getPublicKey(N.generateSecretKey()), ops), { de: 1 }] };
+await cel.click('#reload'); await cel.waitForFunction(() => /Comprar tinta/.test(document.querySelector('#passo').textContent)); await emDia(cel); await cel.waitForTimeout(1200); await emDia(cel);
+assert.match(await cel.textContent('#oi'), /, Ana$/); assert.match(await cel.textContent('#money'), /Ponte/);
+for (const v of ['hoje', 'para-voce', 'projetos', 'tarefas', 'cofre', 'ideias']) { await ir(cel, v); await foto(cel, `4-${v}`); }
+await ir(cel, 'para-voce'); assert.equal(await cel.locator('#itens a').count(), 1, 'link perigoso não vira botão'); assert.equal(await cel.locator('#tasks b').count(), 0);
+await ir(cel, 'hoje'); await cel.click('.lugar >> nth=0'); assert.match(await cel.textContent('#dlg'), /Farol/); await foto(cel, '5-projeto'); await cel.click('[data-close]');
+
+/* Passo a passo: um por vez, e lembra onde parou */
+await ir(cel, 'hoje'); assert.match(await cel.textContent('#continuar'), /0\/3.*Comece: Baixar o manual/); await cel.click('#continuar .cont'); await cel.waitForSelector('#guia:not([hidden])'); await foto(cel, '5-guia-a');
+await cel.click('#gpasso [data-do]'); assert.match(await cel.textContent('#gpasso'), /Passo 2 de 3Lixar/); await foto(cel, '5-guia-b'); await cel.click('#trilha button >> nth=0'); assert.match(await cel.textContent('#gpasso'), /Não estava pronto/); await cel.click('#trilha button >> nth=2'); assert.match(await cel.textContent('#gpasso'), /Pintar/);
+await ir(cel, 'hoje'); assert.match(await cel.textContent('#continuar'), /1\/3.*Continue: Lixar/); await cel.click('#continuar .cont'); await cel.click('#gpasso [data-do]'); await cel.click('#gpasso [data-do]'); assert.match(await cel.textContent('#gpasso'), /Terminou/); await cel.click('#toast button'); assert.match(await cel.textContent('#gpasso'), /Passo 3 de 3/);
+await ir(cel, 'tarefas'); await cel.click('#gnovo'); await cel.fill('#g-t', 'Fazer bolo'); await cel.fill('#g-p', '1. Bater\n- Assar\n\nComer'); await cel.click('#fg .b'); await cel.waitForSelector('#trilha li >> nth=2'); assert.match(await cel.textContent('#gt'), /Fazer bolo/); assert.match(await cel.textContent('#gpasso'), /Bater/); await cel.waitForTimeout(1300); await emDia(cel);
+
+/* 3. Computador: entra com as palavras e tranca com senha; os dois conversam */
+const pc = await aparelho('pc', { w: 1280, h: 860 }); await pc.click('#p-pal'); await pc.fill('#p-w', 'abacate zzzz'); await pc.click('#p-f .b'); assert.match(await pc.textContent('#perro'), /zzzz/);
+await pc.fill('#p-w', palavras.join(' ')); await pc.click('#p-f .b'); await pc.fill('#p-s', 'curta'); await pc.click('#p-f .btns .b'); assert.match(await pc.textContent('#perro'), /curta/i);
+await pc.click('#p-sug'); const senha = await pc.inputValue('#p-s'); await pc.click('#p-f .btns .b'); await pc.waitForSelector('#porta', { state: 'hidden' }); await emDia(pc); await pc.waitForSelector('text=Comprar tinta'); assert.match(await pc.textContent('#continuar'), /2\/3/, 'o computador sabe onde o celular parou'); await foto(pc, '6-pc');
+await pc.click('#passo [data-do]'); await pc.waitForTimeout(1300); await emDia(pc); await ir(cel, 'hoje'); await cel.click('#reload'); await cel.waitForFunction(() => /corda/.test(document.querySelector('#passo').textContent)); assert.match(await cel.textContent('#fases summary'), /1 de 1/, 'marca nos dois lugares');
+await ir(cel, 'tarefas'); await cel.click('[data-novo=tarefas]'); await foto(cel, '7-nova'); await cel.fill('#e-tarefa', 'Minha tarefa'); await cel.fill('#e-link', 'http://x'); await cel.click('#fe .b'); assert.match(await cel.textContent('#en'), /https/);
+await cel.fill('#e-link', ''); await cel.fill('#e-proximo', 'senha: abc'); await cel.click('#fe .b'); assert.match(await cel.textContent('#en'), /não salvei/); await cel.fill('#e-proximo', 'Começar'); await cel.click('#fe .b'); await cel.waitForSelector('#tasks >> text=Minha tarefa');
+await cel.click('#tasks .tt >> text=Minha tarefa'); await cel.click('#ex'); assert.equal(await cel.locator('#tasks >> text=Minha tarefa').count(), 0); await cel.click('#toast button'); await cel.waitForSelector('#tasks >> text=Minha tarefa');
+await ir(cel, 'ideias'); await cel.fill('#idea', palavras.join(' ')); await cel.click('#save'); assert.match(await cel.textContent('#inote'), /não guardei/); await cel.fill('#idea', 'Ideia boa'); await cel.click('#save'); await cel.waitForSelector('#ilist >> text=Ideia boa');
+await ir(cel, 'cofre'); await cel.click('.chave.sem'); await cel.fill('#cd', 'Pasta azul'); await cel.click('#fk .b'); assert.equal(await cel.locator('.chave.sem').count(), 0);
+await cel.waitForTimeout(1300); await emDia(cel);
+
+/* 4. Sem servidores: continua funcionando e envia depois */
+rede.fora = true; await ir(pc, 'ideias'); await pc.fill('#idea', 'Escrita sem rede'); await pc.click('#save'); await pc.waitForFunction(() => /Guardado neste aparelho/.test(document.getElementById('when').textContent), null, { timeout: 20000 });
+await pc.reload(); await pc.fill('#p-s', 'senha errada mesmo'); await pc.click('#p-abrir'); await pc.waitForFunction(() => /não confere/.test(document.getElementById('perro').textContent));
+await pc.fill('#p-s', senha); await pc.click('#p-abrir'); await pc.waitForSelector('#porta', { state: 'hidden' }); await pc.waitForSelector('#ilist >> text=Escrita sem rede', { state: 'attached' });
+rede.fora = false; await pc.waitForTimeout(400); await ir(pc, 'hoje'); await pc.waitForFunction(() => !document.getElementById('reload').disabled, null, { timeout: 20000 }); await pc.click('#reload'); await emDia(pc); await pc.waitForSelector('#ilist >> text=Ideia boa', { state: 'attached' });
+await cel.reload(); await foto(cel, '8-trancada'); await cel.click('#p-abrir'); await cel.waitForSelector('#porta', { state: 'hidden' }); await emDia(cel); await cel.waitForSelector('#ilist >> text=Escrita sem rede', { state: 'attached' }); // abriu com a digital
+
+/* 5. Ajustes: resumo sem o mapa, cópia trancada que volta, e sair */
+await cel.click('nav a[href="#ideias"]'); await cel.click('#aj'); await foto(cel, '9-ajustes'); await cel.click('#j-resumo'); const resumo = await cel.evaluate(() => navigator.clipboard.readText()); assert.match(resumo, /Novo: Minha tarefa/); assert.match(resumo, /Ideia boa/); assert.ok(!resumo.includes('Pasta azul'));
+await cel.click('#aj'); const [baixa] = await Promise.all([cel.waitForEvent('download'), cel.click('#j-copia')]); const arq = await baixa.path(); assert.ok(!readFileSync(arq, 'utf8').includes('Ideia'));
+await cel.setInputFiles('#j-arq', { name: 'c.txt', mimeType: 'text/plain', buffer: readFileSync(arq) }); await cel.waitForSelector('#toast >> text=já estava aqui');
+await cel.click('#aj'); await cel.click('#j-teste'); await cel.waitForFunction(() => document.querySelectorAll('#srv li').length === 6 && ![...document.querySelectorAll('#srv li')].some((l) => /testando/.test(l.textContent))); assert.ok((await cel.textContent('#srv')).split('✓').length === 7);
+await cel.click('#j-sair'); await cel.click('#j-sim'); await cel.waitForSelector('#p-criar'); assert.equal(await cel.evaluate(() => Object.keys(localStorage).length), 0);
+
+/* 6. Nada legível nos servidores */
+const tudo = JSON.stringify([...rede.docs.values()].map((d) => [...d.values()])); for (const s of ['tinta', 'Farol', 'Ana', 'Pasta', 'Ideia', 'central']) assert.ok(!tudo.includes(s), s);
+
+/* 7. Não abre dentro de outra página nem aberta por outra. Tamanhos e modo escuro */
+await pc.evaluate((u) => { window.open(u); }, URL0); await pc.waitForTimeout(800); assert.match(await pc.context().pages()[1].textContent('#pc'), /Abra pelo endereço/);
+for (const [n, w, h, esquema] of [['estreito', 360, 640, 'dark'], ['tablet', 760, 900, 'light']]) {
+  const p = await aparelho(n, { w, h, esquema }); await p.click('#p-pal'); await p.fill('#p-w', palavras.join(' ')); await p.click('#p-f .b'); await p.fill('#p-s', senha); await p.click('#p-f .btns .b'); await p.waitForSelector('#porta', { state: 'hidden' }); await emDia(p);
+  for (const v of ['hoje', 'para-voce', 'projetos', 'tarefas', 'cofre', 'ideias']) { await ir(p, v); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${n} ${v} passa da largura`); await foto(p, `${n}-${v}`); }
+  await ir(p, 'hoje'); await p.click('#continuar .cont'); await p.waitForSelector('#guia:not([hidden])'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await foto(p, `${n}-guia`);
+}
+assert.deepEqual(erros, []); console.log('telas: tudo certo'); await nav.close(); srv.close();
