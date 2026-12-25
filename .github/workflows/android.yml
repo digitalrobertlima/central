@@ -1,0 +1,55 @@
+# Monta o aplicativo Android, usa ele num Android simulado e guarda o APK. Não publica nada.
+name: App Android
+on:
+  pull_request:
+    paths: ['android/**', 'src/**', 'index.html', 'estilo.css', 'app.js', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 9.9.2 }
+      - name: O app.js é o que o código gera
+        run: npm ci && npm run build && git diff --exit-code
+      - name: Compilar
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          gradle -p android --no-daemon --stacktrace assembleDebug assembleRelease
+          mkdir -p saida
+          cp android/app/build/outputs/apk/debug/app-debug.apk /tmp/depurar.apk
+          cp android/app/build/outputs/apk/release/app-release.apk saida/central-teste.apk
+          ls -la saida && sha256sum saida/*.apk
+      - name: Liberar o emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Usar o aplicativo num Android simulado
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: node android/teste.mjs /tmp/depurar.apk saida/central-teste.apk || (adb logcat -d -s AndroidRuntime:E chromium:I | tail -60; exit 1)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: central-android
+          path: |
+            saida/
+            android/telas/

@@ -1,0 +1,55 @@
+/* Usa o aplicativo de verdade num Android simulado, com os servidores Nostr de verdade e palavras descartáveis.
+   Precisa de adb e de um emulador ligado. Uso: node android/teste.mjs teste.apk final.apk */
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import WebSocket from 'ws';
+
+const [, , DEPURAR, FINAL] = process.argv; const APP = 'app.central.cidade.teste'; const PIN = '1379';
+const adb = (...a) => execFileSync('adb', a, { maxBuffer: 5e7 }); const sh = (...a) => adb('shell', ...a).toString();
+const calma = (ms) => new Promise((r) => { setTimeout(r, ms); });
+mkdirSync('android/telas', { recursive: true });
+const foto = (n) => writeFileSync(`android/telas/${n}.png`, adb('exec-out', 'screencap', '-p'));
+async function ate(que, f, ms = 60000) { const fim = Date.now() + ms; for (;;) { let r; try { r = await f(); } catch { r = null; } if (r) return r; if (Date.now() > fim) { foto('erro'); throw new Error(`Não aconteceu: ${que}`); } await calma(400); } }
+
+let ws; let n = 0; const espera = new Map();
+async function ligar() {
+  sh('am', 'start', '-W', '-n', `${APP}/app.central.cidade.MainActivity`);
+  await ate('página do aplicativo', async () => {
+    const pid = sh('pidof', APP).trim(); adb('forward', 'tcp:9222', `localabstract:webview_devtools_remote_${pid}`);
+    const [p] = (await (await fetch('http://127.0.0.1:9222/json')).json()).filter((x) => x.type === 'page'); if (!p) return false;
+    ws = new WebSocket(p.webSocketDebuggerUrl, { perMessageDeflate: false }); await new Promise((ok, erro) => { ws.on('open', ok); ws.on('error', erro); });
+    ws.on('message', (t) => { const m = JSON.parse(t); if (m.id) { espera.get(m.id)?.(m); espera.delete(m.id); } }); return true;
+  });
+  await ate('porta', () => js('!!document.querySelector("#p-criar,#p-abrir")'));
+}
+async function js(expression) {
+  const id = ++n; const m = await new Promise((ok, erro) => { const t = setTimeout(() => erro(new Error('sem resposta')), 20000); espera.set(id, (x) => { clearTimeout(t); ok(x); }); ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true, userGesture: true } })); });
+  if (m.result.exceptionDetails) throw new Error(m.result.exceptionDetails.exception?.description || 'erro na página'); return m.result.result.value;
+}
+const toque = (s) => js(`document.querySelector(${JSON.stringify(s)}).click()`);
+const escreve = (s, v) => js(`(()=>{const e=document.querySelector(${JSON.stringify(s)});e.value=${JSON.stringify(v)};e.dispatchEvent(new Event("input",{bubbles:true}))})()`);
+const secreta = () => sh('dumpsys', 'window', 'windows').split('Window #').some((w) => w.includes(`${APP}/`) && /fl=[^\n]*SECURE/.test(w));
+async function pin(nome) { await ate('pedido do bloqueio de tela', () => /BiometricPrompt|AuthContainerView|ConfirmDeviceCredential|ConfirmLock/i.test(sh('dumpsys', 'window', 'windows'))); await calma(2500); foto(nome); sh('input', 'text', PIN); sh('input', 'keyevent', '66'); }
+const aberta = () => ate('Central aberta', () => js('document.getElementById("porta").hidden'));
+
+sh('locksettings', 'set-pin', PIN); adb('install', '-r', DEPURAR); await ligar(); foto('1-porta');
+await toque('#p-ver'); await calma(1500); foto('2-apresentacao'); sh('input', 'keyevent', '4'); await ate('Voltar fecha a apresentação', () => js('!document.getElementById("ap").open'));
+await toque('#p-criar'); await ate('tela protegida', secreta); const palavras = await js('[...document.querySelectorAll("#pal li")].map(l=>l.lastChild.textContent.trim())'); assert.equal(palavras.length, 12);
+await toque('#p-ok'); const quais = await js('[...document.querySelectorAll("#p-f input")].map(i=>+i.id.slice(1))'); for (const i of quais) await escreve(`#q${i}`, palavras[i]); await toque('#p-f .b');
+await ate('oferta da digital', () => js('!!document.getElementById("p-d")')); assert.ok(!secreta(), 'fora das palavras, print liberado'); await toque('#p-d'); await pin('3-digital'); await aberta();
+await escreve('#c-n', 'Ana'); await toque('#fc .b'); assert.equal(await js('JSON.parse(localStorage.getItem("central:tranca:v1")).modo'), 'aparelho');
+const guardado = await js('JSON.stringify({...localStorage})'); assert.ok(!palavras.every((p) => guardado.includes(p)));
+await toque('#novo [data-novo=projetos]'); await escreve('#e-projeto', 'Horta'); await toque('#fe .b'); await calma(1500); foto('4-hoje');
+await ate('gravar nos servidores de verdade', () => js('/^Em dia/.test(document.getElementById("when").textContent)'), 90000);
+await toque('#aj'); await toque('#j-teste'); await ate('teste dos servidores', () => js('document.querySelectorAll("#srv li").length===6&&!/testando/.test(document.getElementById("srv").textContent)'), 60000); console.log('Servidores:', await js('[...document.querySelectorAll("#srv li")].map(l=>l.textContent).join(" | ")'));
+await toque('#j-copia'); const salvar = await ate('janela de salvar', () => { sh('uiautomator', 'dump', '/sdcard/tela.xml'); const x = sh('cat', '/sdcard/tela.xml'); const m = x.match(/<node[^>]*text="(?:SAVE|Save)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); return m && m.slice(1).map(Number); });
+sh('input', 'tap', String((salvar[0] + salvar[2]) / 2), String((salvar[1] + salvar[3]) / 2)); await ate('aviso da cópia', () => js('/Cópia baixada/.test(document.getElementById("toast").textContent)'));
+const nome = sh('find', '/sdcard/', '-name', 'central-*.txt').trim().split('\n')[0]; const copia = sh('cat', nome); assert.equal(JSON.parse(copia).tipo, 'central'); assert.ok(!copia.includes('Horta'));
+await js('document.querySelectorAll("dialog[open]").forEach(d=>d.close());location.hash="#projetos"'); await calma(800); foto('5-cidade');
+sh('input', 'keyevent', '4'); await ate('Voltar leva para Hoje', () => js('location.hash==="#hoje"')); sh('input', 'keyevent', '4'); await ate('Voltar sai do aplicativo', () => !new RegExp(`mCurrentFocus=.*${APP.replaceAll('.', '\\.')}/`).test(sh('dumpsys', 'window')));
+
+ws.close(); sh('am', 'force-stop', APP); await ligar(); foto('6-trancada'); await toque('#p-abrir'); await pin('7-abrir'); await aberta(); await ate('projeto guardado', () => js('/Horta/.test(document.getElementById("ruas").textContent)'));
+await toque('#aj'); await toque('#j-sair'); await toque('#j-sim'); await ate('saiu', () => js('!!document.getElementById("p-criar")&&localStorage.length===0'));
+ws.close(); adb('install', '-r', FINAL); sh('am', 'start', '-W', '-n', `${APP}/app.central.cidade.MainActivity`); await calma(6000); foto('8-final'); assert.ok(sh('pidof', APP).trim()); assert.ok(!sh('cat', '/proc/net/unix').includes(`webview_devtools_remote_${sh('pidof', APP).trim()}`), 'versão final não pode ser espiada');
+console.log('aplicativo: tudo certo'); process.exit(0);

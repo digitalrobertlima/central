@@ -1,5 +1,7 @@
 /* Tranca deste aparelho. As 12 palavras ficam guardadas aqui só trancadas: com a digital (passkey) ou com uma senha.
    Todas as páginas de um mesmo github.io dividem este armazenamento, por isso nunca se guarda nada aberto nem com PIN curto. */
+import * as P from './aparelho.js';
+
 const enc = new TextEncoder(); const dec = new TextDecoder();
 export const b64 = (b) => { let t = ''; new Uint8Array(b).forEach((n) => { t += String.fromCharCode(n); }); return btoa(t); };
 export const deB64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
@@ -35,9 +37,11 @@ async function pedir(id, sal) {
   return prf(cred);
 }
 export async function temDigital() {
+  if (P.APP) return P.temDigital();
   try { return !!window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch { return false; }
 }
 export async function criarComDigital(palavras) {
+  if (P.APP) return P.trancar(palavras); // chave dentro do chip do celular
   const sal = sorte(32);
   const cred = await navigator.credentials.create({ publicKey: {
     challenge: sorte(32), rp: { name: 'Central', id: location.hostname }, user: { id: sorte(16), name: 'Central', displayName: 'Central' },
@@ -51,6 +55,7 @@ export async function criarComDigital(palavras) {
   return { v: 1, modo: 'digital', cred: b64(cred.rawId), sal: b64(sal), ...(await trancar(await daPrf(bruto), palavras)) };
 }
 export async function abrir(t, senha) {
+  if (t.modo === 'aparelho') return P.abrir(t);
   if (t.modo === 'senha') return destrancar(await daSenha(senha, deB64(t.sal), t.voltas), t);
   const bruto = await pedir(deB64(t.cred), deB64(t.sal));
   if (!bruto) throw new Error('A digital não abriu.');

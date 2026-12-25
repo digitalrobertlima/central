@@ -1,2 +1,8 @@
 node_modules
 test/telas/
+android/.gradle/
+android/**/build/
+android/chave.jks
+android/local.properties
+android/telas/
+saida/

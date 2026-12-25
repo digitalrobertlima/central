@@ -4,9 +4,10 @@ import * as N from './nucleo.js';
 import * as T from './tranca.js';
 import { publicar, buscar } from './rede.js';
 import { apresentar, guiar } from './passeio.js';
+import * as P from './aparelho.js';
 import { RELAYS, RESERVAS, CAIXA } from './config.js';
 
-const VERSAO = '1.1.0', TRANCA = 'central:tranca:v1', DADOS = 'central:dados:v1';
+const VERSAO = '1.2.0', TRANCA = 'central:tranca:v1', DADOS = 'central:dados:v1';
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const norm=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
@@ -43,8 +44,11 @@ function muda(coll,id,campos,diario){
 }
 let relogioSync=0,rodando=null,denovo=false;
 function sincronizarLogo(ms=900){clearTimeout(relogioSync);relogioSync=setTimeout(sincronizar,ms)}
+// No navegador, a caixa deste site. No aplicativo, que serve a qualquer pessoa, só a caixa que ela tiver escolhido.
+const caixa=()=>https(ajuste("caixa"))||(P.APP?"":CAIXA);
 async function lerCaixa(){
-  const r=await fetch(CAIXA,{cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer"});if(r.status===404)return 0;if(!r.ok)throw new Error("caixa");
+  const u=caixa();if(!u)return 0;
+  const r=await fetch(u,{cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer"});if(r.status===404)return 0;if(!r.ok)throw new Error("caixa");
   const x=await r.json(),L=Array.isArray(x.envelopes)?x.envelopes:[],vi=new Set(A.vistas);let n=0;
   for(const e of L){if(!e||typeof e.de!=="string"||typeof e.d!=="string"||vi.has(e.de))continue;const it=N.abrirEnvelope(e,sk);if(it)n+=N.juntar(A.itens,it)}
   A.vistas=L.map(e=>e&&e.de).filter(Boolean);return n;
@@ -266,7 +270,7 @@ function anotar(k){
     dlg.close();muda("cofre",k?.id||"c"+uid(),{oque,onde,...(k?{}:{criada:new Date().toISOString()}),conferido:onde?today():""});toast(onde?"Anotado no mapa":"Anotado. Falta achar.")};
   if(k)$("cx").onclick=()=>{dlg.close();muda("cofre",k.id,{_x:true});toast("Tirada do mapa",()=>muda("cofre",k.id,{_x:false}))};
 }
-async function copiar(t,msg){try{await navigator.clipboard.writeText(t);toast(msg);return true}catch{mostrar(`<div class="in"><h2 id="dt">Copie o texto</h2><textarea readonly style="margin-top:14px">${esc(t)}</textarea><div class="btns"><button class="b" data-close>Fechar</button></div></div>`);dlg.querySelector("textarea").select();return false}}
+async function copiar(t,msg){try{await(P.APP?P.copiar(t):navigator.clipboard.writeText(t));toast(msg);return true}catch{mostrar(`<div class="in"><h2 id="dt">Copie o texto</h2><textarea readonly style="margin-top:14px">${esc(t)}</textarea><div class="btns"><button class="b" data-close>Fechar</button></div></div>`);dlg.querySelector("textarea").select();return false}}
 const copiarCodigo=()=>copiar("Código da minha Central: "+pub,"Código copiado. Cole na conversa com o Claude.");
 function baixar(nome,texto){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([texto],{type:"text/plain"}));a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)}
 
@@ -291,12 +295,12 @@ function ajustes(){
 <div class="btns"><button class="b lt" data-close>Fechar</button></div></div>`);
   $("j-cidade").onclick=()=>cidade();$("j-ap").onclick=()=>{dlg.close();apresentacao()};$("j-pas").onclick=()=>{dlg.close();passear()};
   if(n)$("j-resumo").onclick=async()=>{const q=A.diario.length;if(await copiar("Mudanças na minha Central:\n"+[...A.diario,...pega("ideias").filter(i=>i.em>(ajusteLocal()||"")).map(i=>"Ideia: "+i.texto)].join("\n"),"Resumo copiado. Cole na conversa com o Claude.")){A.diario=A.diario.slice(q);A.contado=new Date().toISOString();salvar();dlg.close()}};
-  $("j-copia").onclick=async()=>{baixar(`central-${today()}.txt`,JSON.stringify({tipo:"central",v:1,...(await T.trancar(local,JSON.stringify({itens:A.itens})))}));toast("Cópia baixada. Guarde em outro lugar além deste aparelho.")};
+  $("j-copia").onclick=async()=>{const nome=`central-${today()}.txt`,texto=(JSON.stringify({tipo:"central",v:1,...(await T.trancar(local,JSON.stringify({itens:A.itens})))}));if(P.APP){try{await P.salvar(nome,texto)}catch(e){return toast(e.message)}}else baixar(nome,texto);toast("Cópia baixada. Guarde em outro lugar além deste aparelho.")};
   $("j-volta").onclick=()=>$("j-arq").click();
   $("j-arq").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const x=JSON.parse(await f.text());if(x.tipo!=="central")throw 0;const d=JSON.parse(await T.destrancar(local,x)),q=N.juntar(A.itens,d.itens);salvar();tudo();sincronizarLogo();dlg.close();toast(q?"Cópia trazida de volta.":"Tudo o que está nesta cópia já estava aqui.")}catch{toast("Este arquivo não abre com as suas 12 palavras.")}};
   $("j-teste").onclick=testar;
   $("j-trancar").onclick=()=>location.reload();
-  $("j-sair").onclick=()=>{mostrar(`<div class="in"><h2 id="dt">Tirar deste aparelho?</h2><p style="margin-top:10px">Você só volta a entrar aqui com as 12 palavras do papel.${estado.ok?"":" Atenção: a última mudança ainda não chegou aos servidores."}</p><div class="btns"><button class="b" id="j-sim" style="background:var(--red);color:var(--bg)">Tirar</button><button class="b lt" data-close>Cancelar</button></div></div>`);$("j-sim").onclick=async()=>{sk=null;await fila;localStorage.removeItem(TRANCA);localStorage.removeItem(DADOS);location.reload()}};
+  $("j-sair").onclick=()=>{mostrar(`<div class="in"><h2 id="dt">Tirar deste aparelho?</h2><p style="margin-top:10px">Você só volta a entrar aqui com as 12 palavras do papel.${estado.ok?"":" Atenção: a última mudança ainda não chegou aos servidores."}</p><div class="btns"><button class="b" id="j-sim" style="background:var(--red);color:var(--bg)">Tirar</button><button class="b lt" data-close>Cancelar</button></div></div>`);$("j-sim").onclick=async()=>{sk=null;await fila;localStorage.removeItem(TRANCA);localStorage.removeItem(DADOS);P.esquecer();location.reload()}};
 }
 const ajusteLocal=()=>A.contado;
 async function testar(){
@@ -326,14 +330,14 @@ $("save").onclick=()=>{const v=$("idea").value.trim();if(!v)return;
 
 /* ---------- Porta ---------- */
 const casinha=()=>house("Em andamento","ab").replace("<svg ",'<svg class="casa1" ');
-function porta(html){document.body.className="fora";$("porta").hidden=false;$("arte").innerHTML=casinha();$("pc").innerHTML=html;$("pc").querySelector("input,textarea")?.focus()}
+function porta(html,secreta){P.secreta(secreta);document.body.className="fora";$("porta").hidden=false;$("arte").innerHTML=casinha();$("pc").innerHTML=html;$("pc").querySelector("input,textarea")?.focus()}
 const falha=t=>{const e=$("perro");if(e)e.textContent=t};
 const ERRO='<p class="erro" id="perro" role="alert"></p>';
 function inicio(){
   const t=ler(TRANCA);
-  if(t&&t.modo==="digital"){porta(`<h1>Sua Central</h1><p>Trancada neste aparelho.</p>${ERRO}<div class="btns"><button class="b" id="p-abrir">Abrir com a digital</button></div><button class="lk" id="p-pal">Entrar com as 12 palavras</button>`);$("p-abrir").onclick=()=>destrancar(t)}
+  if(t&&(t.modo==="digital"||t.modo==="aparelho")){porta(`<h1>Sua Central</h1><p>Trancada neste aparelho.</p>${ERRO}<div class="btns"><button class="b" id="p-abrir">Abrir com a digital</button></div><button class="lk" id="p-pal">Entrar com as 12 palavras</button>`);$("p-abrir").onclick=()=>destrancar(t)}
   else if(t&&t.modo==="senha"){porta(`<h1>Sua Central</h1><form id="p-f"><label for="p-s">Senha deste aparelho</label><input type="password" id="p-s" autocomplete="current-password">${ERRO}<div class="btns"><button class="b" id="p-abrir">Abrir</button></div></form><button class="lk" id="p-pal">Entrar com as 12 palavras</button>`);$("p-f").onsubmit=e=>{e.preventDefault();destrancar(t,$("p-s").value)}}
-  else{porta(`<h1>Sua Central</h1><p>Projetos, tarefas e ideias num lugar só seu. A página é pública, mas o que está dentro só abre com as suas 12 palavras.</p><div class="btns"><button class="b" id="p-criar">Criar a minha Central</button><button class="b lt" id="p-ver">Como funciona?</button></div><button class="lk" id="p-pal">Já tenho as 12 palavras</button>`);$("p-criar").onclick=criar;$("p-ver").onclick=apresentacao}
+  else{porta(`<h1>Sua Central</h1><p>Projetos, tarefas e ideias num lugar só seu. O que você põe aqui só abre com as suas 12 palavras.</p><div class="btns"><button class="b" id="p-criar">Criar a minha Central</button><button class="b lt" id="p-ver">Como funciona?</button></div><button class="lk" id="p-pal">Já tenho as 12 palavras</button>`);$("p-criar").onclick=criar;$("p-ver").onclick=apresentacao}
   $("p-pal").onclick=digitar;
 }
 async function destrancar(t,senha){
@@ -342,17 +346,17 @@ async function destrancar(t,senha){
 }
 function criar(){
   const p=N.novasPalavras(),L=p.split(" ");
-  porta(`<h1>Suas 12 palavras</h1><p>Anote no papel, na ordem. Elas abrem a Central em qualquer aparelho. Se perder o papel e os aparelhos, ninguém recupera, nem o Claude.</p><ol id="pal">${L.map((w,i)=>`<li><span>${i+1}</span>${w}</li>`).join("")}</ol><p class="soft sm">Não tire print, não mande para ninguém, nem para o Claude. São palavras novas, sem relação com as suas carteiras.</p><div class="btns"><button class="b" id="p-ok">Já anotei no papel</button></div>`);
+  porta(`<h1>Suas 12 palavras</h1><p>Anote no papel, na ordem. Elas abrem a Central em qualquer aparelho. Se perder o papel e os aparelhos, ninguém recupera, nem o Claude.</p><ol id="pal">${L.map((w,i)=>`<li><span>${i+1}</span>${w}</li>`).join("")}</ol><p class="soft sm">Não tire print, não mande para ninguém, nem para o Claude. São palavras novas, sem relação com as suas carteiras.</p><div class="btns"><button class="b" id="p-ok">Já anotei no papel</button></div>`,true);
   $("p-ok").onclick=()=>conferir(p);
 }
 function conferir(p){
   const L=p.split(" "),q=new Set();while(q.size<3)q.add(crypto.getRandomValues(new Uint8Array(1))[0]%12);const Q=[...q].sort((a,b)=>a-b);
-  porta(`<h1>Confira no papel</h1><p>Escreva estas três palavras.</p><form id="p-f">${Q.map(i=>`<label for="q${i}">Palavra ${i+1}</label><input id="q${i}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">`).join("")}${ERRO}<div class="btns"><button class="b">Conferir</button><button type="button" class="b lt" id="p-ver">Ver as palavras de novo</button></div></form>`);
+  porta(`<h1>Confira no papel</h1><p>Escreva estas três palavras.</p><form id="p-f">${Q.map(i=>`<label for="q${i}">Palavra ${i+1}</label><input id="q${i}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">`).join("")}${ERRO}<div class="btns"><button class="b">Conferir</button><button type="button" class="b lt" id="p-ver">Ver as palavras de novo</button></div></form>`,true);
   $("p-f").onsubmit=e=>{e.preventDefault();const ruim=Q.find(i=>N.arrumar($("q"+i).value)!==L[i]);if(ruim===undefined)escolher(p,true);else falha(`A palavra ${ruim+1} está diferente. Confira no papel.`)};
-  $("p-ver").onclick=()=>{porta(`<h1>Suas 12 palavras</h1><ol id="pal">${L.map((w,i)=>`<li><span>${i+1}</span>${w}</li>`).join("")}</ol><div class="btns"><button class="b" id="p-ok">Já anotei no papel</button></div>`);$("p-ok").onclick=()=>conferir(p)};
+  $("p-ver").onclick=()=>{porta(`<h1>Suas 12 palavras</h1><ol id="pal">${L.map((w,i)=>`<li><span>${i+1}</span>${w}</li>`).join("")}</ol><div class="btns"><button class="b" id="p-ok">Já anotei no papel</button></div>`,true);$("p-ok").onclick=()=>conferir(p)};
 }
 function digitar(){
-  porta(`<h1>Suas 12 palavras</h1><p>As palavras da Central, nunca as de uma carteira. Só em aparelho seu e de confiança.</p><form id="p-f"><label for="p-w">Na ordem, com espaço entre elas</label><textarea id="p-w" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></textarea>${ERRO}<div class="btns"><button class="b">Entrar</button><button type="button" class="b lt" id="p-volta">Voltar</button></div></form>`);
+  porta(`<h1>Suas 12 palavras</h1><p>As palavras da Central, nunca as de uma carteira. Só em aparelho seu e de confiança.</p><form id="p-f"><label for="p-w">Na ordem, com espaço entre elas</label><textarea id="p-w" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></textarea>${ERRO}<div class="btns"><button class="b">Entrar</button><button type="button" class="b lt" id="p-volta">Voltar</button></div></form>`,true);
   $("p-volta").onclick=inicio;
   $("p-f").onsubmit=e=>{e.preventDefault();const t=N.arrumar($("p-w").value),n=t?t.split(" ").length:0,x=N.palavrasEstranhas(t);
     if(x.length)return falha(`Não conheço ${x.length===1?"a palavra":"as palavras"}: ${x.slice(0,3).join(", ")}.`);if(n!==12)return falha(`Você escreveu ${n} de 12 palavras.`);
@@ -371,7 +375,7 @@ async function escolher(p,nova){
 async function abrirLocal(){const x=ler(DADOS);if(!x)return null;try{return JSON.parse(await T.destrancar(local,x))}catch{return null}} // de outras palavras: começa pelos servidores
 async function entrar(p){
   const s=N.chaveDasPalavras(p),l=await T.chaveLocal(s);sk=s;pub=N.getPublicKey(s);local=l;A={...vazio(),...(await abrirLocal())};
-  $("porta").hidden=true;$("pc").replaceChildren();document.body.className="";route();tudo();situacao();sincronizar();
+  P.secreta(false);$("porta").hidden=true;$("pc").replaceChildren();document.body.className="";route();tudo();situacao();sincronizar();
 }
 
 /* ---------- Início ---------- */
@@ -383,4 +387,6 @@ setInterval(()=>{if(sk&&!document.hidden){scene();sincronizar()}},12e4);
 if(window.top!==window.self||window.opener)porta(`<h1>Abra pelo endereço</h1><p>Por segurança, a Central só abre direto. Copie o endereço e abra numa aba nova.</p>`);
 else if(!window.isSecureContext||!crypto.subtle)porta("<h1>Navegador antigo</h1><p>Atualize o navegador para abrir a Central.</p>");
 else inicio();
-if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+// Botão Voltar do Android: fecha o que está aberto, volta para Hoje e só então sai.
+window.__voltar=()=>{const d=[...document.querySelectorAll("dialog[open]")].pop();if(d){d.close();return true}if(sk&&telaAtual!=="hoje"){location.hash="#hoje";return true}return false};
+if(!P.APP&&"serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});

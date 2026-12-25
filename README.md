@@ -75,6 +75,18 @@ node tools/caixa.mjs CODIGO /tmp/itens.json
 - Mande só os campos que quer mudar. O campo enviado agora vale mais que o antigo, então não mande `feito` sem querer.
 - Para apagar um item: `{ "_x": true }`.
 
+## Aplicativo Android
+
+A pasta `android/` põe a página inteira dentro de um APK. Da internet só passam dados trancados.
+
+- As 12 palavras ficam trancadas com uma chave do chip do celular, que só funciona depois da digital, do rosto ou do bloqueio de tela.
+- Com as 12 palavras na tela, o Android não deixa tirar print.
+- Pede só duas permissões: internet e digital. Nada vai para a cópia na nuvem do celular.
+- Links abrem fora do aplicativo.
+- A caixa de itens deste repositório não é lida, a não ser que a pessoa tenha o ajuste `caixa` na Central dela.
+
+O fluxo **App Android** monta o APK, usa ele num Android simulado (`android/teste.mjs`) e guarda o resultado. Sem a chave de assinatura do dono, sai o "Central teste", que instala ao lado do aplicativo de verdade e não recebe atualização por cima.
+
 ## Mexer no código
 
 ```bash
