@@ -10,7 +10,7 @@ const adb = (...a) => execFileSync('adb', a, { maxBuffer: 5e7 }); const sh = (..
 const calma = (ms) => new Promise((r) => { setTimeout(r, ms); });
 mkdirSync('android/telas', { recursive: true });
 const foto = (n) => writeFileSync(`android/telas/${n}.png`, adb('exec-out', 'screencap', '-p'));
-async function ate(que, f, ms = 60000) { const fim = Date.now() + ms; for (;;) { let r; try { r = await f(); } catch { r = null; } if (r) return r; if (Date.now() > fim) { foto('erro'); throw new Error(`Não aconteceu: ${que}`); } await calma(400); } }
+async function ate(que, f, ms = 60000) { const fim = Date.now() + ms; for (;;) { let r; try { r = await f(); } catch { r = null; } if (r) return r; if (Date.now() > fim) { foto('erro'); try { console.log('Na tela:', await js('document.getElementById("perro")?.textContent+" / "+document.body.innerText.slice(0,300)')); } catch { console.log('página sem resposta'); } throw new Error(`Não aconteceu: ${que}`); } await calma(400); } }
 
 let ws; let n = 0; const espera = new Map();
 async function ligar() {

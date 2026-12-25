@@ -46,6 +46,11 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: node android/teste.mjs /tmp/depurar.apk saida/central-teste.apk || (adb logcat -d -s AndroidRuntime:E chromium:I | tail -60; exit 1)
+      - name: Telas e APK no registro (em texto, para conferir sem baixar o pacote)
+        if: always()
+        run: |
+          for f in android/telas/*.png; do echo "ARQUIVO $(basename "$f" .png).jpg $(convert "$f" -resize 400x -quality 60 jpg:- | base64 -w0)"; done
+          echo "ARQUIVO central-teste.apk $(base64 -w0 saida/central-teste.apk)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
