@@ -43,6 +43,8 @@ final class Digital {
 
     private static KeyStore cofre() throws Exception { KeyStore k = KeyStore.getInstance("AndroidKeyStore"); k.load(null); return k; }
 
+    boolean temChave() { try { return cofre().containsAlias(NOME); } catch (Exception e) { return false; } }
+
     void esquecer() { try { cofre().deleteEntry(NOME); } catch (Exception ignored) { } }
 
     private static SecretKey criar(boolean chipSeparado) throws Exception {

@@ -98,6 +98,7 @@ public class MainActivity extends Activity {
     /** O que a página pode pedir ao celular. */
     private final class Ponte {
         @JavascriptInterface public boolean temDigital() { return digital.tem(); }
+        @JavascriptInterface public boolean temChave() { return digital.temChave(); }
         @JavascriptInterface public void trancar(int id, String texto) { digital.trancar(texto, r -> responder(id, r)); }
         @JavascriptInterface public void abrir(int id, String ct, String iv) { digital.abrir(ct, iv, r -> responder(id, r)); }
         @JavascriptInterface public void esquecer() { digital.esquecer(); }

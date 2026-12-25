@@ -334,7 +334,9 @@ function porta(html,secreta){P.secreta(secreta);document.body.className="fora";$
 const falha=t=>{const e=$("perro");if(e)e.textContent=t};
 const ERRO='<p class="erro" id="perro" role="alert"></p>';
 function inicio(){
-  const t=ler(TRANCA);
+  let t=ler(TRANCA);
+  // Sem a chave no chip, esta tranca não abre mais: só as 12 palavras.
+  if(t&&P.semChave(t)){localStorage.removeItem(TRANCA);t=null}
   if(t&&(t.modo==="digital"||t.modo==="aparelho")){porta(`<h1>Sua Central</h1><p>Trancada neste aparelho.</p>${ERRO}<div class="btns"><button class="b" id="p-abrir">Abrir com a digital</button></div><button class="lk" id="p-pal">Entrar com as 12 palavras</button>`);$("p-abrir").onclick=()=>destrancar(t)}
   else if(t&&t.modo==="senha"){porta(`<h1>Sua Central</h1><form id="p-f"><label for="p-s">Senha deste aparelho</label><input type="password" id="p-s" autocomplete="current-password">${ERRO}<div class="btns"><button class="b" id="p-abrir">Abrir</button></div></form><button class="lk" id="p-pal">Entrar com as 12 palavras</button>`);$("p-f").onsubmit=e=>{e.preventDefault();destrancar(t,$("p-s").value)}}
   else{porta(`<h1>Sua Central</h1><p>Projetos, tarefas e ideias num lugar só seu. O que você põe aqui só abre com as suas 12 palavras.</p><div class="btns"><button class="b" id="p-criar">Criar a minha Central</button><button class="b lt" id="p-ver">Como funciona?</button></div><button class="lk" id="p-pal">Já tenho as 12 palavras</button>`);$("p-criar").onclick=criar;$("p-ver").onclick=apresentacao}

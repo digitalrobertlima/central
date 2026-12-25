@@ -38,13 +38,13 @@ async function pin(nome) { // o campo demora a aceitar o teclado: digita de novo
 const aberta = () => ate('Central aberta', () => js('document.getElementById("porta").hidden'));
 
 sh('locksettings', 'set-pin', PIN); adb('install', '-r', DEPURAR); await ligar(); foto('1-porta');
-await toque('#p-ver'); await calma(1500); foto('2-apresentacao'); sh('input', 'keyevent', '4'); await ate('Voltar fecha a apresentação', () => js('!document.getElementById("ap").open'));
+await toque('#p-ver'); await calma(5000); foto('2-apresentacao'); sh('input', 'keyevent', '4'); await ate('Voltar fecha a apresentação', () => js('!document.getElementById("ap").open'));
 await toque('#p-criar'); await ate('tela protegida', secreta); const palavras = await js('[...document.querySelectorAll("#pal li")].map(l=>l.lastChild.textContent.trim())'); assert.equal(palavras.length, 12);
 await toque('#p-ok'); const quais = await js('[...document.querySelectorAll("#p-f input")].map(i=>+i.id.slice(1))'); for (const i of quais) await escreve(`#q${i}`, palavras[i]); await toque('#p-f .b');
 await ate('oferta da digital', () => js('!!document.getElementById("p-d")')); assert.ok(!secreta(), 'fora das palavras, print liberado'); await toque('#p-d'); await pin('3-digital'); await aberta();
 await escreve('#c-n', 'Ana'); await toque('#fc .b'); assert.equal(await js('JSON.parse(localStorage.getItem("central:tranca:v1")).modo'), 'aparelho');
 const guardado = await js('JSON.stringify({...localStorage})'); assert.ok(!palavras.every((p) => guardado.includes(p)));
-await toque('#novo [data-novo=projetos]'); await escreve('#e-projeto', 'Horta'); await toque('#fe .b'); await calma(1500); foto('4-hoje');
+await toque('#novo [data-novo=projetos]'); await escreve('#e-projeto', 'Horta'); await toque('#fe .b'); await calma(5000); foto('4-hoje'); assert.ok(await js('innerHeight>screen.height*.75'), 'a página volta ao tamanho certo depois do teclado');
 await ate('gravar nos servidores de verdade', () => js('/^Em dia/.test(document.getElementById("when").textContent)'), 90000);
 await toque('#aj'); await toque('#j-teste'); await ate('teste dos servidores', () => js('document.querySelectorAll("#srv li").length===6&&!/testando/.test(document.getElementById("srv").textContent)'), 60000); console.log('Servidores:', await js('[...document.querySelectorAll("#srv li")].map(l=>l.textContent).join(" | ")'));
 await toque('#j-copia'); const salvar = await ate('janela de salvar', () => { sh('uiautomator', 'dump', '/sdcard/tela.xml'); const x = sh('cat', '/sdcard/tela.xml'); const m = x.match(/<node[^>]*text="(?:SAVE|Save)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); return m && m.slice(1).map(Number); });
@@ -53,7 +53,8 @@ const nome = sh('find', '/sdcard/', '-name', 'central-*.txt').trim().split('\n')
 await js('document.querySelectorAll("dialog[open]").forEach(d=>d.close());location.hash="#projetos"'); await calma(800); foto('5-cidade');
 sh('input', 'keyevent', '4'); await ate('Voltar leva para Hoje', () => js('location.hash==="#hoje"')); sh('input', 'keyevent', '4'); await ate('Voltar sai do aplicativo', () => !new RegExp(`mCurrentFocus=.*${APP.replaceAll('.', '\\.')}/`).test(sh('dumpsys', 'window')));
 
-ws.close(); sh('am', 'force-stop', APP); await ligar(); foto('6-trancada'); await toque('#p-abrir'); await pin('7-abrir'); await aberta(); await ate('projeto guardado', () => js('/Horta/.test(document.getElementById("ruas").textContent)'));
+ws.close(); sh('am', 'force-stop', APP); await ligar(); await calma(4000); foto('6-trancada'); await toque('#p-abrir'); await pin('7-abrir'); await aberta(); await ate('projeto guardado', () => js('/Horta/.test(document.getElementById("ruas").textContent)'));
 await toque('#aj'); await toque('#j-sair'); await toque('#j-sim'); await ate('saiu', () => js('!!document.getElementById("p-criar")&&localStorage.length===0'));
+ws.close(); sh('am', 'force-stop', APP); await ligar(); assert.ok(await js('!!document.getElementById("p-criar")'), 'continua fora depois de reabrir');
 ws.close(); adb('install', '-r', FINAL); sh('am', 'start', '-W', '-n', `${APP}/app.central.cidade.MainActivity`); await calma(6000); foto('8-final'); assert.ok(sh('pidof', APP).trim()); assert.doesNotMatch(sh('dumpsys', 'package', APP), /flags=\[[^\]]*DEBUGGABLE/, 'a versão final não pode ser espiada');
 console.log('aplicativo: tudo certo'); process.exit(0);
