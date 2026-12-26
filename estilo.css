@@ -111,6 +111,9 @@ body.fora{padding-bottom:0}body.fora main,body.fora nav,body.fora #pe,body.fora 
 #novo{border-radius:24px;padding:22px;margin-top:14px;box-shadow:inset 0 0 0 2px var(--line)}#novo h2{font-size:22px;font-weight:700;margin-bottom:6px}
 #srv{margin:14px 0 0}#srv li{padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 dialog .grupo{padding:18px 0;border-top:1px solid var(--line)}dialog .grupo h3{font-size:19px;margin-bottom:4px}dialog .grupo .btns{margin-top:12px}
+#pe{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px}#i-ok:not(:empty){margin-top:12px;font-weight:700}#i-texto{margin:8px 0 0;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);font:inherit;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+/* No computador, a cidade ocupa a esquerda da tela Hoje: o rodapé vai para a direita, senão fica atrás dela. */
+@media(min-width:900px){main:has(#hoje:not([hidden]))+#pe{margin-left:52.4%;max-width:620px;padding-inline:40px}}
 #pe button{color:var(--blue);font-weight:700;min-height:44px}
 
 /* Passo a passo: um passo por vez, e a trilha mostra onde parou */

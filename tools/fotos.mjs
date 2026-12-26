@@ -42,9 +42,10 @@ const cel = async () => {
   const p = await abrir({ w: 390, h: 844, hora: '10' }); await foto(p, 'porta');
   await p.click('#p-ver'); await p.waitForTimeout(1300); await foto(p, 'cena-1'); await p.click('#ap-vai'); await p.click('#ap-casa'); await foto(p, 'cena-2'); await p.click('#ap-vai'); await p.click('.passos button >> nth=0'); await p.click('.passos button >> nth=1'); await p.waitForTimeout(700); await foto(p, 'cena-3'); await p.click('#ap-vai'); await p.waitForTimeout(1300); await foto(p, 'cena-4'); await p.click('#ap-pula');
   await entrar(p); await foto(p, 'hoje');
-  await p.click('#continuar .cont'); await p.waitForSelector('#guia:not([hidden])'); await foto(p, 'passo-a-passo'); await p.click('nav a[href="#projetos"]'); await foto(p, 'cidade');
+  await p.click('#continuar .cont'); await p.waitForSelector('#guia:not([hidden])'); await foto(p, 'passo-a-passo'); await p.click('nav a[href="#projetos"]'); await foto(p, 'cidade'); await p.click('#ia'); await foto(p, 'para-ia');
 };
-const pc = async (nome, hora, esquema) => { const p = await abrir({ w: 1280, h: 800, hora, esquema }); await entrar(p); await foto(p, nome); };
+const pc = async (nome, hora, esquema) => { const p = await abrir({ w: 1280, h: 800, hora, esquema }); await entrar(p); await foto(p, nome); if (esquema === 'light') { await p.click('#ia'); await foto(p, 'para-ia-computador'); } };
+const tablet = async () => { const p = await abrir({ w: 820, h: 1100, hora: '17' }); await entrar(p); await p.click('#ia'); await foto(p, 'para-ia-tablet'); };
 /* A imagem que aparece quando alguém manda o link (WhatsApp, redes): 1200 por 630, com a própria cidade. */
 const capa = async () => {
   const p = await abrir({ w: 1200, h: 630, hora: '17' }); await entrar(p);
@@ -56,5 +57,5 @@ const capa = async () => {
   });
   await p.waitForTimeout(400); await p.screenshot({ path: 'capa.jpg', type: 'jpeg', quality: 84, scale: 'css' });
 };
-if (process.argv[2] === 'capa') await capa(); else await Promise.all([capa(), cel(), pc('computador', '17', 'light'), pc('noite', '21', 'dark')]);
+if (process.argv[2] === 'capa') await capa(); else if (process.argv[2] === 'ia') await Promise.all([cel(), tablet(), pc('computador', '17', 'light')]); else await Promise.all([capa(), tablet(), cel(), pc('computador', '17', 'light'), pc('noite', '21', 'dark')]);
 await nav.close(); srv.close();
