@@ -98,6 +98,11 @@ await pc.fill('#p-s', senha); await pc.click('#p-abrir'); await pc.waitForSelect
 rede.fora = false; await pc.waitForTimeout(400); await ir(pc, 'hoje'); await pc.waitForFunction(() => !document.getElementById('reload').disabled, null, { timeout: 20000 }); await pc.click('#reload'); await emDia(pc); await pc.waitForSelector('#ilist >> text=Ideia boa', { state: 'attached' });
 await cel.reload(); await foto(cel, '8-trancada'); await cel.click('#p-abrir'); await cel.waitForSelector('#porta', { state: 'hidden' }); await emDia(cel); await cel.waitForSelector('#ilist >> text=Escrita sem rede', { state: 'attached' }); // abriu com a digital
 
+/* Resumo para qualquer IA: mostra o que vai, copia igual, e o mapa e as ideias ficam de fora */
+await cel.click('#ia'); await foto(cel, '9-ia'); await cel.click('#i-copia'); await cel.waitForFunction(() => /Copiado/.test(document.getElementById('i-ok').textContent)); const paraIA = await cel.evaluate(() => navigator.clipboard.readText()); assert.equal(paraIA, await cel.textContent('#i-texto'));
+assert.match(paraIA, /corda/); assert.match(paraIA, /Minha tarefa/); assert.match(paraIA, /Farol/); assert.ok(!/Pasta azul|Códigos|Ideia boa|Loja|https?:/.test(paraIA), paraIA); assert.ok(paraIA.length <= 1500); await cel.click('#dlg [data-close]');
+await cel.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('não')); }); await cel.click('#ia'); await cel.click('#i-copia'); await cel.waitForFunction(() => /já está marcado/.test(document.getElementById('i-ok').textContent)); assert.ok((await cel.evaluate(() => getSelection().toString())).length > 100); await cel.click('#dlg [data-close]'); await cel.evaluate(() => { delete navigator.clipboard.writeText; });
+
 /* 5. Ajustes: resumo sem o mapa, cópia trancada que volta, e sair */
 await cel.click('nav a[href="#ideias"]'); await cel.click('#aj'); await foto(cel, '9-ajustes'); await cel.click('#j-resumo'); const resumo = await cel.evaluate(() => navigator.clipboard.readText()); assert.match(resumo, /Novo: Minha tarefa/); assert.match(resumo, /Ideia boa/); assert.ok(!resumo.includes('Pasta azul'));
 await cel.click('#aj'); const [baixa] = await Promise.all([cel.waitForEvent('download'), cel.click('#j-copia')]); const arq = await baixa.path(); assert.ok(!readFileSync(arq, 'utf8').includes('Ideia'));
@@ -118,7 +123,7 @@ for (const [n, w, h, esquema] of [['estreito', 360, 640, 'dark'], ['tablet', 760
   const p = await aparelho(n, { w, h, esquema }); await p.click('#p-ver');
   for (let i = 0; i < 4; i++) { await p.waitForTimeout(1200); await foto(p, `${n}-cena-${i}`); assert.ok(await p.evaluate(() => document.getElementById('ap').scrollWidth <= innerWidth), `${n} cena ${i}`); if (i < 3) await p.click('#ap-vai'); }
   await p.click('#ap-pula'); await p.click('#p-pal'); await p.fill('#p-w', palavras.join(' ')); await p.click('#p-f .b'); await p.fill('#p-s', senha); await p.click('#p-f .btns .b'); await p.waitForSelector('#porta', { state: 'hidden' }); await emDia(p);
-  for (const v of ['hoje', 'para-voce', 'projetos', 'tarefas', 'cofre', 'ideias']) { await ir(p, v); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${n} ${v} passa da largura`); await foto(p, `${n}-${v}`); }
+  for (const v of ['hoje', 'para-voce', 'projetos', 'tarefas', 'cofre', 'ideias']) { await ir(p, v); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${n} ${v} passa da largura`); await p.click('#ia', { trial: true, timeout: 5000 }); await foto(p, `${n}-${v}`); }
   await ir(p, 'hoje'); await p.click('#continuar .cont'); await p.waitForSelector('#guia:not([hidden])'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await foto(p, `${n}-guia`);
 }
 assert.deepEqual(erros, []); console.log('telas: tudo certo'); await nav.close(); srv.close();

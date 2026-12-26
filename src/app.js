@@ -5,9 +5,10 @@ import * as T from './tranca.js';
 import { publicar, buscar } from './rede.js';
 import { apresentar, guiar } from './passeio.js';
 import * as P from './aparelho.js';
+import { resumoIA, TETO } from './resumo.js';
 import { RELAYS, RESERVAS, CAIXA } from './config.js';
 
-const VERSAO = '1.3.0', TRANCA = 'central:tranca:v1', DADOS = 'central:dados:v1';
+const VERSAO = '1.4.0', TRANCA = 'central:tranca:v1', DADOS = 'central:dados:v1';
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const norm=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
@@ -273,6 +274,15 @@ function anotar(k){
 }
 async function copiar(t,msg){try{await(P.APP?P.copiar(t):navigator.clipboard.writeText(t));toast(msg);return true}catch{mostrar(`<div class="in"><h2 id="dt">Copie o texto</h2><textarea readonly style="margin-top:14px">${esc(t)}</textarea><div class="btns"><button class="b" data-close>Fechar</button></div></div>`);dlg.querySelector("textarea").select();return false}}
 const copiarCodigo=()=>copiar("Código da minha Central: "+pub,"Código copiado. Cole na conversa com o Claude.");
+/* ---------- Resumo para qualquer IA ---------- */
+function paraIA(){
+  const texto=resumoIA({hoje:today(),tarefas:tasks().filter(t=>!done(t)&&!t.grupo).map(t=>({nome:t.name,prazo:t.due,proximo:t.next})),
+    guias:guias().map(g=>({titulo:g.titulo,feitos:g.p.filter(done).length,total:g.p.length,agora:g.p.find(p=>!done(p))?.titulo})).filter(g=>g.agora),
+    projetos:projects().filter(p=>!p.grupo&&rank(p.sit)<3).sort((a,b)=>rank(a.sit)-rank(b.sit)).map(p=>({nome:p.name,situacao:p.sit,proximo:p.next}))});
+  mostrar(`<div class="in"><h2 id="dt">Perguntar a uma IA</h2><p style="margin-top:10px">Copie e cole no ChatGPT, no Gemini, no Claude ou em outra. Ela ajuda você a decidir por onde começar.</p><div class="btns"><button class="b" id="i-copia">Copiar o resumo</button><button class="b lt" data-close>Fechar</button></div><p class="m" id="i-ok" role="status"></p><h3 style="margin-top:18px">É só isto que vai</h3><pre id="i-texto" tabindex="0">${esc(texto)}</pre><p class="soft sm" style="margin-top:12px">${texto.length.toLocaleString("pt-BR")} letras. Nunca passa de ${TETO.toLocaleString("pt-BR")}. O mapa do cofre e as ideias não entram. Quando você cola, a empresa da IA recebe o texto.</p></div>`);
+  $("i-copia").onclick=async()=>{let ok=true;try{await(P.APP?P.copiar(texto):navigator.clipboard.writeText(texto))}catch{ok=false}
+    if(!$("i-ok"))return;if(!ok)getSelection().selectAllChildren($("i-texto"));$("i-ok").textContent=ok?"Copiado. Agora abra a sua IA e cole.":"Não deu para copiar sozinho. O texto já está marcado: segure nele e toque em Copiar."};
+}
 function baixar(nome,texto){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([texto],{type:"text/plain"}));a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)}
 
 /* ---------- Ajustes ---------- */
@@ -323,7 +333,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-do],[data-
   else if(d.who){who=d.who;draw();document.querySelector(`[data-who="${who}"]`).focus()}else if("codigo"in d)copiarCodigo();
   else if(d.del){muda("ideias",d.del,{_x:true});toast("Ideia apagada",()=>muda("ideias",d.del,{_x:false}))}
 });
-$("nova").onclick=()=>anotar();$("gnovo").onclick=()=>novoGuia();$("gmais").onclick=()=>novoGuia(gid);$("aj").onclick=ajustes;$("reload").onclick=$("retry").onclick=()=>sincronizar();$("versao").textContent="Central "+VERSAO+".";
+$("nova").onclick=()=>anotar();$("gnovo").onclick=()=>novoGuia();$("gmais").onclick=()=>novoGuia(gid);$("aj").onclick=ajustes;$("ia").onclick=paraIA;$("reload").onclick=$("retry").onclick=()=>sincronizar();$("versao").textContent="Central "+VERSAO+".";
 $("idea").oninput=()=>{$("save").disabled=!$("idea").value.trim()};
 $("save").onclick=()=>{const v=$("idea").value.trim();if(!v)return;
   if(secret(v)){$("inote").textContent="Isso parece uma senha, chave ou frase de recuperação, então não guardei. Apague daqui.";return}

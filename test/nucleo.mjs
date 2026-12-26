@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import * as N from '../src/nucleo.js';
+import { resumoIA, TETO } from '../src/resumo.js';
 
 const p = N.novasPalavras(); const sk = N.chaveDasPalavras(p); const pub = N.getPublicKey(sk);
 assert.equal(p.split(' ').length, 12); assert.ok(N.palavrasValidas(p)); assert.ok(N.palavrasValidas(`  ${p.toUpperCase()} `));
@@ -30,4 +31,9 @@ assert.ok(N.falta(ab, {})); assert.ok(!N.falta(ab, ab)); assert.throws(() => N.d
 // Envelope: só com o código público dá para fechar, e só as palavras abrem
 const env = N.fecharEnvelope(pub, [{ coll: 'paravoce', id: 'a', campos: { titulo: 'Olá ção' } }]);
 assert.equal(N.abrirEnvelope(env, sk)['paravoce/a'].titulo[0], 'Olá ção'); assert.equal(N.abrirEnvelope(env, outra), null); assert.equal(N.abrirEnvelope({ de: 'x', d: 'y' }, sk), null); assert.ok(!JSON.stringify(env).includes(pub));
+
+// Resumo para IA: curto mesmo com a Central lotada, e a mais urgente primeiro
+const longo = 'palavra comprida '.repeat(40); const cheia = resumoIA({ hoje: '2030-05-04', tarefas: Array.from({ length: 900 }, () => ({ nome: longo, prazo: '2030-05-01', proximo: longo })), guias: Array.from({ length: 90 }, () => ({ titulo: longo, feitos: 1, total: 9, agora: longo })), projetos: Array.from({ length: 300 }, () => ({ nome: longo, situacao: longo, proximo: longo })) });
+assert.ok(cheia.length <= TETO, String(cheia.length)); assert.match(cheia, /E mais 89\d/); assert.match(cheia, /Atrasada, era para: 01\/05\/2030/);
+assert.match(resumoIA({ hoje: '2030-05-04', tarefas: [], guias: [], projetos: [] }), /Ainda não anotei nada/);
 console.log('núcleo: tudo certo');

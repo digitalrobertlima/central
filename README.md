@@ -33,6 +33,14 @@ O céu acompanha a hora do dia, e cada tarefa feita vira uma bandeirinha na pra�
 
 <sub>Telas com dados inventados.</sub>
 
+## Perguntar a uma IA
+
+No fim de cada tela, **Perguntar a uma IA** mostra um resumo pronto para colar em qualquer IA, mesmo sem conector: as tarefas abertas, os passo a passo em andamento e os projetos que ainda pedem algo. Nunca passa de 1.500 letras; se houver muita coisa, vão as mais urgentes e quantas ficaram de fora. O mapa do cofre, as ideias e os links não entram.
+
+| Celular | Tablet | Computador |
+|---|---|---|
+| <img src="docs/telas/para-ia.jpg" width="200" alt="Resumo para IA no celular, com o botão Copiar o resumo"> | <img src="docs/telas/para-ia-tablet.jpg" width="280" alt="O mesmo resumo no tablet"> | <img src="docs/telas/para-ia-computador.jpg" width="420" alt="O mesmo resumo no computador"> |
+
 ## Como funciona
 
 | Peça | Onde fica | Quem consegue ler |
