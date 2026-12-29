@@ -4,12 +4,12 @@ Painel pessoal de projetos, tarefas, ideias e passo a passo. Abre no celular e n
 
 **A página é pública. O conteúdo não.** Tudo o que é pessoal fica trancado e só abre com 12 palavras que nascem no aparelho e nunca saem dele. Para começar, basta a digital: um lembrete fica na tela até a pessoa anotar as palavras. Este repositório tem só o código.
 
-<p align="center"><img src="docs/telas/computador.jpg" width="820" alt="Tela Hoje no computador, ao entardecer: cidade colonial com bandeirinhas e, ao lado, o próximo passo"></p>
+<p align="center"><img src="docs/telas/computador.jpg" width="820" alt="Tela Hoje no computador, ao entardecer: cidade colonial com bandeirinhas e, ao lado, a tarefa de agora e as próximas, numeradas"></p>
 
 <table>
 <tr>
 <td><img src="docs/telas/porta.jpg" alt="Porta: criar a Central ou entrar com as 12 palavras"></td>
-<td><img src="docs/telas/hoje.jpg" alt="Hoje: um passo a passo em andamento e a próxima tarefa"></td>
+<td><img src="docs/telas/hoje.jpg" alt="Hoje: a tarefa para começar e as próximas, em ordem"></td>
 <td><img src="docs/telas/passo-a-passo.jpg" alt="Passo a passo: trilha com 3 de 6 passos feitos"></td>
 <td><img src="docs/telas/cidade.jpg" alt="Projetos: cada casa é um projeto"></td>
 </tr>
@@ -32,6 +32,28 @@ O céu acompanha a hora do dia, e cada tarefa feita vira uma bandeirinha na pra�
 <p align="center"><img src="docs/telas/noite.jpg" width="820" alt="A mesma tela à noite, no modo escuro"></p>
 
 <sub>Telas com dados inventados.</sub>
+
+## Tarefas: mudar tudo à mão
+
+Uma lista só, em quatro partes: **Fazer agora, Esta semana, Este mês** e **Quando der**. O número mostra a ordem. O nome da tarefa, ou os três pontos ao lado, abre tudo o que dá para fazer: editar, excluir, mudar a prioridade, adiar, pôr em primeiro e dividir em passos. O que foi excluído volta por Ajustes e cópia → **Ver excluídos**.
+
+<table>
+<tr>
+<td><img src="docs/telas/tarefas.jpg" alt="Lista de tarefas no celular, numerada e separada por prioridade"></td>
+<td><img src="docs/telas/tarefa.jpg" alt="Opções de uma tarefa: Já fiz, Editar, Excluir, quando fazer, adiar e dividir em passos"></td>
+<td><img src="docs/telas/ordem.jpg" alt="Mudar a ordem: arrastar pelos três riscos ou usar as setas"></td>
+<td><img src="docs/telas/organizar.jpg" alt="Organizar: uma tarefa por vez, e a pessoa só escolhe quando fazer"></td>
+</tr>
+<tr><td align="center"><b>Lista</b><br>Do mais importante ao menos</td><td align="center"><b>Uma tarefa</b><br>Editar, excluir, adiar</td><td align="center"><b>Ordem</b><br>Arrastar ou usar as setas</td><td align="center"><b>Organizar</b><br>Uma decisão por vez</td></tr>
+</table>
+
+| Tablet | Computador |
+|---|---|
+| <img src="docs/telas/tarefas-tablet.jpg" width="300" alt="Tarefas no tablet, em duas colunas"> | <img src="docs/telas/tarefas-computador.jpg" width="520" alt="Tarefas no computador, em quatro colunas"> |
+
+A tela **Hoje** mostra as cinco primeiras. A regra está em [`src/ordem.js`](src/ordem.js): primeiro o que venceu ou vence hoje, depois a ordem da pessoa.
+
+<sub>Telas da versão 1.5, com dados inventados.</sub>
 
 ## Perguntar a uma IA
 
@@ -79,6 +101,7 @@ node tools/caixa.mjs CODIGO /tmp/itens.json
 ```
 
 - **O arquivo com os itens fica fora deste repositório.**
+- `paravoce` (coisas para abrir) e `tarefas` aparecem na mesma lista. A `prioridade` começa com o número da parte: `1. Urgente`, `2. Esta semana`, `3. Este mês`, `4. Sem pressa`.
 - Coleções e campos: `CAMPOS`, em [`src/nucleo.js`](src/nucleo.js).
 - Mande só os campos que quer mudar. O campo enviado agora vale mais que o antigo, então não mande `feito` sem querer.
 - Para apagar um item: `{ "_x": true }`.

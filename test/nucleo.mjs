@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import * as N from '../src/nucleo.js';
+import * as O from '../src/ordem.js';
 import { resumoIA, TETO } from '../src/resumo.js';
 
 const p = N.novasPalavras(); const sk = N.chaveDasPalavras(p); const pub = N.getPublicKey(sk);
@@ -36,4 +37,9 @@ assert.equal(N.abrirEnvelope(env, sk)['paravoce/a'].titulo[0], 'Olá ção'); as
 const longo = 'palavra comprida '.repeat(40); const cheia = resumoIA({ hoje: '2030-05-04', tarefas: Array.from({ length: 900 }, () => ({ nome: longo, prazo: '2030-05-01', proximo: longo })), guias: Array.from({ length: 90 }, () => ({ titulo: longo, feitos: 1, total: 9, agora: longo })), projetos: Array.from({ length: 300 }, () => ({ nome: longo, situacao: longo, proximo: longo })) });
 assert.ok(cheia.length <= TETO, String(cheia.length)); assert.match(cheia, /E mais 89\d/); assert.match(cheia, /Atrasada, era para: 01\/05\/2030/);
 assert.match(resumoIA({ hoje: '2030-05-04', tarefas: [], guias: [], projetos: [] }), /Ainda não anotei nada/);
+
+// Ordem: nível, depois a ordem da pessoa. Em Hoje, o que venceu vem na frente e o adiado não aparece
+const it = (id, pri, mais) => ({ coll: 'tarefas', id, name: id, pri, sit: 'A fazer', ...mais }); const LT = [it('c', '2. Esta semana', { ordem: 1 }), it('a', '1. Urgente', { ordem: 2 }), it('b', '1. Urgente', { ordem: 1 }), it('d', '3. Janeiro', { due: '2030-01-01' }), it('e', '1. Urgente', { volta: '2030-02-02' }), it('f', '1. Urgente', { sit: 'Em espera' }), it('g', '')];
+assert.deepEqual([...LT].sort(O.comparar).map((i) => i.id), ['b', 'a', 'e', 'f', 'c', 'd', 'g']); assert.deepEqual(O.paraHoje(LT, '2030-01-01', () => true).map((i) => i.id), ['d', 'b', 'a', 'c']); assert.ok(O.paraHoje(LT, '2030-02-02', () => true).some((i) => i.id === 'e'));
+assert.deepEqual(O.arrumacao({ 1: ['tarefas/b', 'tarefas/c', 'tarefas/a'], 2: [] }, LT), [['tarefas/c', { prioridade: '1. Urgente', ordem: 2 }], ['tarefas/a', { ordem: 3 }]]);
 console.log('núcleo: tudo certo');
