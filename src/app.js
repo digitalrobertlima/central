@@ -5,15 +5,16 @@ import * as T from './tranca.js';
 import { publicar, buscar } from './rede.js';
 import { apresentar, guiar } from './passeio.js';
 import * as P from './aparelho.js';
+import * as O from './ordem.js';
 import { resumoIA, TETO } from './resumo.js';
 import { RELAYS, RESERVAS, CAIXA } from './config.js';
 
-const VERSAO = '1.4.0', TRANCA = 'central:tranca:v1', DADOS = 'central:dados:v1';
+const VERSAO = '1.5.0', TRANCA = 'central:tranca:v1', DADOS = 'central:dados:v1';
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const norm=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
 const SIT=["Precisa de você","Em andamento","Em teste","No ar","Parado"],RUA=["Esperam você","Em obra","Em teste","Prontas e no ar","De portas fechadas"];
-const PRI=["1. Urgente","2. Esta semana","3. Este mês","4. Sem pressa"],FAZ=["A fazer","Em andamento","Em espera"];
+const PRI=O.PRI,FAZ=["A fazer","Em andamento","Em espera"];
 const rank=s=>{const i=SIT.findIndex(x=>norm(x)===norm(s));return i<0?4:i};
 const br=d=>d?d.slice(8,10)+"/"+d.slice(5,7):"";
 const ymd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"),today=()=>ymd(new Date());
@@ -30,9 +31,14 @@ const pega=c=>N.listar(A?A.itens:{},c);
 const ajuste=n=>{const x=pega("ajustes").find(x=>x.id===n);return x?String(x.valor):""};
 const lk=(u,t)=>https(u)?{u:https(u),t:t||"Abrir"}:null;
 const projects=()=>pega("projetos").map(r=>({id:r.id,name:r.projeto,sit:r.situacao||"",next:r.proximo,now:r.agora,who:r.quem,link:lk(r.link,r.botao),last:r.mudou,pri:r.prioridade||"",grupo:r.grupo||"",din:r.dinheiro||0,why:r.porque,proj:true})).filter(p=>p.name).sort((a,b)=>a.pri.localeCompare(b.pri)||a.name.localeCompare(b.name));
-const tasks=()=>pega("tarefas").map(r=>({coll:"tarefas",id:r.id,name:r.tarefa,pri:r.prioridade||"",next:r.proximo||"",link:lk(r.link,r.botao),who:r.quem||"",due:r.prazo||"",sit:r.situacao||"",grupo:r.grupo||"",din:r.dinheiro||0,why:r.porque,feito:r.feito})).filter(t=>t.name).sort((a,b)=>a.pri.localeCompare(b.pri)||(a.due||"9").localeCompare(b.due||"9")||a.name.localeCompare(b.name));
+const tasks=()=>pega("tarefas").map(r=>({coll:"tarefas",id:r.id,name:r.tarefa,pri:r.prioridade||"",next:r.proximo||"",link:lk(r.link,r.botao),who:r.quem||"",due:r.prazo||"",sit:r.situacao||"",grupo:r.grupo||"",din:r.dinheiro||0,why:r.porque,feito:r.feito,ordem:r.ordem,volta:r.volta||"",proj:r.projeto||""})).filter(t=>t.name);
+// O que o Claude pede para abrir entra na mesma lista das tarefas: um lugar só, uma ordem só.
+const pedidos=()=>pega("paravoce").map(r=>({coll:"paravoce",id:r.id,name:r.titulo,pri:r.prioridade||PRI[1],next:r.porque||"",link:lk(r.url,r.botao),who:"",due:r.prazo||"",sit:"",grupo:r.grupo||"",din:0,feito:r.feito,ordem:r.ordem,volta:r.volta||"",proj:r.projeto||""})).filter(t=>t.name);
+const fazeres=()=>[...tasks(),...pedidos()].sort(O.comparar);
 const steps=()=>pega("roadmap").map(r=>({coll:"roadmap",id:r.id,fase:r.fase||"",name:r.tarefa,goal:r.meta,sit:r.situacao||"",who:r.quem||"",due:r.prazo||"",link:lk(r.link,r.botao),ordem:r.ordem??999,feito:r.feito})).filter(t=>t.name).sort((a,b)=>a.fase.localeCompare(b.fase,"pt",{numeric:true})||a.ordem-b.ordem);
 const done=t=>!!t.feito;
+const eu=()=>norm(ajuste("nome").split(" ")[0]||"eu"),minha=t=>!t.who||norm(t.who).includes(eu());
+const doProjeto=(p,L=fazeres())=>L.filter(t=>t.proj?t.proj===p.id:norm(t.name).includes(norm(p.name)));
 // Os três do alto do morro: os escolhidos ou, sem escolha, os três primeiros projetos.
 const lugares=()=>{const v=ajuste("vital");return v?v.split("|"):projects().filter(p=>!p.grupo).slice(0,3).map(p=>p.name)};
 
@@ -118,7 +124,7 @@ function scene(){
   const spot=(k,art)=>{const p=nomesV[k]&&P.find(p=>norm(p.name).includes(norm(nomesV[k])));return`<g class="lugar" ${p?`role="button" tabindex="0" data-open="${esc(p.id)}" aria-label="${esc(p.name+", "+p.sit)}"`:""}>${art}</g>`};
   const torre=(x)=>box(x,232,30,96,9)+`<path d="M${x-4} 232h38v-6H${x-4}z" fill="var(--shade)"/><path d="M${x} 226q2-20 15-26 13 6 15 26z" fill="#cf5a3c"/><path d="M${x+15} 200q13 6 15 26h-9q0-18-6-26z" fill="#a8412a"/><path d="M${x+15} 200v-13M${x+10} 192h10" stroke="var(--sun)" stroke-width="2.500"/>`+w(x+7,244,11,18);
   $("cena").querySelector("svg")?.remove();
-  $("cena").insertAdjacentHTML("afterbegin",`<svg viewBox="0 0 400 440" preserveAspectRatio="xMidYMax meet">
+  $("cena").insertAdjacentHTML("afterbegin",`<svg viewBox="0 40 400 400" preserveAspectRatio="xMidYMax meet">
 ${q==="noite"?[[40,130],[90,40],[150,120],[210,30],[262,118],[330,130],[372,70],[120,170],[300,24],[20,60],[240,160],[180,76]].map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="${1+i%3*.6}" fill="#fff"/>`).join(""):""}
 <circle cx="322" cy="${q==="tarde"?214:q==="manha"?190:128}" r="${q==="tarde"?40:30}" fill="var(--orb)"/>${q==="noite"?'<circle cx="310" cy="120" r="26" fill="#16294f"/>':`<g fill="#fff" opacity=".75"><path d="M28 168q4-16 20-13 8-15 24-6 14-4 17 9 13 1 12 10H28z"/><path d="M226 110q3-10 14-8 7-10 17-4 10-2 12 6 9 1 8 6h-51z"/></g>`}
 <path d="M-250 300C-160 230-110 236-60 270S20 212 76 214s62 52 110 40 60-44 112-36 60 46 110 34 160-30 260 40v250H-250z" fill="var(--m1)"/>
@@ -136,8 +142,9 @@ ${spot(2,box(278,304,84,46,20)+roof(278,304,84,26)+w(286,314,11,18)+w(341,314,11
 
 /* ---------- Telas ---------- */
 let gid="",gsel="";
-const V=["hoje","para-voce","guia","projetos","tarefas","cofre","ideias"];
-function route(){const h=location.hash.slice(1),g=h.startsWith("guia-")?h.slice(5):"";gid=g;gsel="";const v=g&&A&&guias().some(x=>x.id===g)?"guia":V.includes(h)&&h!=="guia"?h:"hoje";if(v==="guia")drawGuia();V.forEach(i=>$(i).hidden=i!==v);document.querySelectorAll("nav a").forEach(a=>a.hash==="#"+v?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));document.querySelectorAll(".como").forEach(b=>b.classList.toggle("novo",!!A&&!viu(v)));telaAtual=v;scrollTo(0,0)}
+const V=["hoje","tarefas","guia","projetos","cofre","ideias"];
+let aba="lista";
+function route(){const cru=location.hash.slice(1),h=cru==="para-voce"||cru.startsWith("tarefas-")?"tarefas":cru,g=h.startsWith("guia-")?h.slice(5):"";gid=g;gsel="";const v=g&&A&&guias().some(x=>x.id===g)?"guia":V.includes(h)&&h!=="guia"?h:"hoje";if(v==="guia")drawGuia();if(v==="tarefas"){aba=cru.slice(8)==="passos"?"passos":cru.slice(8)==="plano"?"plano":"lista";drawAba()}V.forEach(i=>$(i).hidden=i!==v);document.querySelectorAll("nav a").forEach(a=>a.hash==="#"+v?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));document.querySelectorAll(".como").forEach(b=>b.classList.toggle("novo",!!A&&!viu(v)));telaAtual=v;scrollTo(0,0)}
 addEventListener("hashchange",route);
 
 /* ---------- Aprender: o que já foi visto acompanha a pessoa em todos os aparelhos ---------- */
@@ -146,7 +153,7 @@ const viu=v=>ajuste("viu").split("|").includes(v);
 function aprendeu(...L){const novos=L.filter(v=>!viu(v));if(novos.length)muda("ajustes","viu",{valor:[...ajuste("viu").split("|").filter(Boolean),...novos].join("|")})}
 const quadro=()=>new Promise(ok=>setTimeout(ok,60));
 const limpa=()=>{$("toast").hidden=true};
-async function irPara(v){if(telaAtual===v)return;if(v==="guia"){const g=guias()[0];if(!g)return;location.hash="#guia-"+g.id}else location.hash="#"+v;await quadro()}
+async function irPara(v){if(telaAtual===v&&(v!=="tarefas"||aba==="lista"))return;if(v==="guia"){const g=guias()[0];if(!g)return;location.hash="#guia-"+g.id}else location.hash="#"+v;await quadro()}
 const comoUsar=()=>{const v=telaAtual;limpa();guiar([v],{ir:async()=>{},fim:()=>{aprendeu(v);marcaNovo()}})};
 const marcaNovo=()=>document.querySelectorAll(".como").forEach(b=>b.classList.toggle("novo",!viu(telaAtual)));
 const passear=()=>{limpa();guiar(V,{ir:irPara,fim:L=>{aprendeu("passeio",...L);location.hash="#hoje";marcaNovo()}})};
@@ -154,42 +161,71 @@ const apresentacao=()=>apresentar({casa:house,ultimo:A?"Ver tela por tela":"Cria
 
 const dlg=$("dlg");
 dlg.addEventListener("click",e=>{if(e.target===dlg&&!dlg.querySelector("form")||e.target.closest("[data-close]"))dlg.close()});
-dlg.addEventListener("close",()=>dlg.replaceChildren());
+dlg.addEventListener("close",()=>{if(!dlg.open)dlg.replaceChildren()}); // o aviso chega depois: outra janela já pode ter aberto
 function mostrar(html){dlg.innerHTML=html;if(!dlg.open)dlg.showModal();dlg.scrollTop=0}
 const A_=(l,css="")=>l?`<a href="${esc(l.u)}" target="_blank" rel="noopener noreferrer" ${css}>${esc(l.t)}</a>`:"";
+const IC={editar:'<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',apagar:'<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.500 11v5M13.500 11v5"/>',topo:'<path d="M5 4h14M12 20V9M7 13l5-5 5 5"/>',amanha:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2"/>',semana:'<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>',dividir:'<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.500" cy="6" r="1"/><circle cx="4.500" cy="12" r="1"/><circle cx="4.500" cy="18" r="1"/>',sobe:'<path d="M12 19V6M6 11l6-6 6 6"/>',desce:'<path d="M12 5v13M6 13l6 6 6-6"/>',mais:'<path d="M12 5v14M5 12h14"/>',tarefa:'<circle cx="12" cy="12" r="9"/><path d="m8 12.500 2.800 2.800L16 9.500"/>'};
+const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
+const acao=(i,t,dado,cls="")=>`<button class="ac ${cls}" ${dado}>${ic(i)}<span>${t}</span></button>`;
+const chips=(nome,L,vale,dado)=>`<div class="esc" role="group" aria-label="${nome}">${L.map(([v,t],i)=>`<button data-${dado}="${esc(v)}" class="e${i+1}" aria-pressed="${v===vale}">${esc(t)}</button>`).join("")}</div>`;
 function abrirProjeto(id){
-  const p=projects().find(p=>p.id===id);if(!p)return;const row=(t,v)=>v?`<dt>${t}</dt><dd>${esc(v)}</dd>`:"";
-  mostrar(`<div class="topo">${house(p.sit,p.name)}<div><h2 id="dt">${esc(p.name)}</h2><p>${esc(p.sit)}</p></div></div><div class="in"><dl>${row("Próximo passo",p.next)}${row("Em que pé está",p.now)}${row("Prioridade",p.pri.replace(/^\d+\.\s*/,""))}${row("Quem faz",p.who)}${row("Última mudança",br(p.last))}</dl><div class="btns" style="margin-top:4px">${A_(p.link,'class="b" style="background:var(--ink);color:var(--bg)"')}<button class="b lt" data-edit="projetos/${esc(p.id)}">Mudar</button><button class="b lt" data-close>Fechar</button></div></div>`);
+  const p=projects().find(p=>p.id===id);if(!p)return;const row=(t,v)=>v?`<dt>${t}</dt><dd>${esc(v)}</dd>`:"",L=doProjeto(p).filter(t=>!done(t)),sit=[...SIT.map(s=>[s,s]),...(SIT.some(s=>norm(s)===norm(p.sit))||!p.sit?[]:[[p.sit,p.sit]])],k=`projetos/${esc(p.id)}`;
+  mostrar(`<div class="topo">${house(p.sit,p.name)}<div><h2 id="dt">${esc(p.name)}</h2><p>${esc(p.sit)}</p></div></div><div class="in"><div class="acoes" style="margin-top:0">${acao("editar","Editar",`data-edit="${k}"`)}${acao("apagar","Excluir",`data-apaga="${k}"`,"ruim")}</div>
+<h3>Como está</h3>${chips("Situação",sit,SIT.find(s=>norm(s)===norm(p.sit))||p.sit,"sit").replace('class="esc"',`class="esc livre" data-de="${esc(p.id)}"`)}
+<dl>${row("Próximo passo",p.next)}${row("Em que pé está",p.now)}${row("Quem faz",p.who)}${row("Última mudança",br(p.last))}</dl>
+<h3>Tarefas deste projeto</h3>${L.length?`<ul class="solta">${L.map(t=>linha(t)).join("")}</ul>`:'<p class="soft">Nenhuma tarefa aberta.</p>'}<div class="btns">${A_(p.link,'class="b"')}<button class="b lt" data-novo="tarefas" data-proj="${esc(p.id)}">Nova tarefa aqui</button><button class="b lt" data-close>Fechar</button></div></div>`);
 }
 
 const prazo=(t,ok,f)=>t.due&&!ok?(t.due<today()?`<span class="late">${f?"Atrasada":"Atrasado"}, era para ${br(t.due)}</span>`:t.due===today()?'<span class="late">Para hoje</span>':"Até "+br(t.due)):"";
-const linha=(t,meio,f)=>{const ok=done(t);return`<li><button class="ck ${ok?"on":""}" data-${ok?"undo":"do"}="${t.coll}/${esc(t.id)}" aria-label="${ok?"Reabrir":"Marcar como feito"}: ${esc(t.name)}"><i></i></button><div><h3><button class="tt" data-edit="${t.coll}/${esc(t.id)}">${esc(t.name)}</button></h3>${ok?"":meio}<p class="m">${[prazo(t,ok,f),ok?(f?"Feita":"Feito")+" em "+br(t.feito):esc(t.sit),esc(t.who),A_(t.link,'style="color:var(--blue);font-weight:600"')].filter(Boolean).join(" · ")}</p></div></li>`};
+const chave=t=>t.coll+"/"+esc(t.id);
+// Uma tarefa na lista: o círculo conclui, o nome ou os três pontos abrem tudo o que dá para fazer com ela.
+function linha(t,{n,meio="",proj}={}){
+  const ok=done(t),k=chave(t),P=proj&&t.proj&&projects().find(p=>p.id===t.proj),m=[prazo(t,ok,1),ok?"Feita em "+br(t.feito):/^a fazer$/i.test(t.sit)?"":esc(t.sit),t.volta>today()&&!ok?"Volta em "+br(t.volta):"",minha(t)&&!/ e /.test(t.who)?"":esc(t.who),P?esc(P.name):""].filter(Boolean).join(" · ");
+  return`<li data-item="${k}"><button class="ck ${ok?"on":""}" data-${ok?"undo":"do"}="${k}" aria-label="${ok?"Reabrir":"Marcar como feito"}: ${esc(t.name)}"><i>${n||""}</i></button><div class="cp"><h3><button class="tt" data-ficha="${k}">${esc(t.name)}${t.din&&!ok?' <span class="rs">R$</span>':""}</button></h3>${ok||!t.next?"":`<p class="nx">${esc(t.next)}</p>`}${ok?"":meio}${m?`<p class="m">${m}</p>`:""}${ok?"":A_(t.link,'class="ab"')}</div><button class="pt" data-ficha="${k}" aria-label="Opções: ${esc(t.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.200"/><circle cx="12" cy="12" r="2.200"/><circle cx="19" cy="12" r="2.200"/></svg></button></li>`;
+}
+const linhaOrdem=t=>`<li data-item="${chave(t)}"><span class="pega" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 8h14M5 12h14M5 16h14"/></svg></span><div class="cp"><h3>${esc(t.name)}</h3></div><span class="sd"><button data-sobe="${chave(t)}" aria-label="Subir: ${esc(t.name)}">${ic("sobe")}</button><button data-desce="${chave(t)}" aria-label="Descer: ${esc(t.name)}">${ic("desce")}</button></span></li>`;
+let ordenando=false,arrasto=null,busca="",procurando=false;
 function draw(){
-  const P=projects(),L=tasks(),now=today(),eu=norm(ajuste("nome").split(" ")[0]||"eu");scene();
-  $("novo").hidden=P.length+L.length>0;$("convite").hidden=viu("passeio");$("lembrete").hidden=!faltaAnotar();
-  const can=L.filter(t=>!done(t)&&!t.grupo&&norm(t.sit)==="a fazer"&&(!t.who||norm(t.who).includes(eu))&&/^[12]/.test(t.pri)).sort((a,b)=>a.pri.localeCompare(b.pri)||!a.din-!b.din);
-  const t=can.length?can[skip%can.length]:null;
-  $("passo").innerHTML=t?`<p class="eb">Seu próximo passo${t.due?t.due<now?", atrasado desde "+br(t.due):t.due===now?", para hoje":", até "+br(t.due):""}</p><h2>${esc(t.name)}</h2><p class="n">${esc(t.next)}</p><div class="btns"><button class="b" data-do="tarefas/${esc(t.id)}">Já fiz</button>${can.length>1?'<button class="b lt" data-skip>Ver outro</button>':""}</div>`:P.length+L.length?`<p class="eb">Tudo em dia</p><h2>Nada depende de você agora</h2><p class="n">Aproveite. Se vier uma ideia, guarde em Ideias.</p>`:`<p class="eb">Central pronta</p><h2>A cidade ainda está vazia</h2><p class="n">Crie o primeiro projeto e a primeira casa aparece.</p>`;
-  const M=[...L.filter(x=>!done(x)),...P].filter(x=>x.din>0).sort((a,b)=>a.din-b.din);$("grana").hidden=!M.length;
-  $("money").innerHTML=M.map(x=>{const inner=`<h3>${esc(x.name)}</h3><p>${esc(x.why)}</p><p class="m">${esc(x.next)}</p>`;return`<li><svg class="coin" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="28" r="23" fill="#c98d12"/><circle cx="26" cy="25" r="23" fill="#ffc93c"/><circle cx="26" cy="25" r="17" fill="none" stroke="#c98d12" stroke-width="2"/><text x="26" y="31" text-anchor="middle" font-size="16" font-weight="800" font-family="Gabarito,sans-serif" fill="#14283a">R$</text></svg><button ${x.proj?`data-open="${esc(x.id)}"`:`data-edit="tarefas/${esc(x.id)}"`}>${inner}</button></li>`}).join("");
-  const R=steps();$("rota").hidden=!R.length;
-  if(R.length){
-    const was=new Map([...document.querySelectorAll("#fases details")].map(d=>[d.dataset.k,d.open])),F=[...new Set(R.map(x=>x.fase))],cur=F.find(k=>R.some(x=>x.fase===k&&!done(x)));
-    $("fases").innerHTML=F.map((k,i)=>{const G=R.filter(x=>x.fase===k),n=G.filter(done).length,c=113.1,all=n===G.length;
-      return`<details data-k="${esc(k)}" ${(was.has(k)?was.get(k):k===cur)?"open":""}><summary><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" fill="${k===cur?"#ffc93c":"none"}" stroke="var(--line)" stroke-width="5"/>${n?`<circle cx="22" cy="22" r="18" fill="none" stroke="#cf5a3c" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(c*n/G.length).toFixed(1)} ${c}" transform="rotate(-90 22 22)"/>`:""}${all?'<path d="m15 22.500 5 5 9-10" fill="none" stroke="currentColor" stroke-width="3.500" stroke-linecap="round"/>':`<text x="22" y="27.500" text-anchor="middle" font-size="16" font-weight="800" font-family="Gabarito,sans-serif" fill="${k===cur?"#14283a":"currentColor"}">${i+1}</text>`}</svg><span><b>${esc(k.replace(/^\d+\.\s*/,"")||"Sem fase")}</b><span>${n} de ${G.length} ${G.length===1?"feito":"feitos"}${k===cur?". Você está aqui":""}</span></span></summary><ul class="solta">${G.map(x=>linha(x,x.goal?`<p class="m">Pronto quando: ${esc(x.goal)}</p>`:"")).join("")}</ul></details>`}).join("");
+  const P=projects(),F=fazeres(),now=today();scene();
+  const tem=P.length+F.length>0;$("novo").hidden=tem;$("convite").hidden=viu("passeio");$("lembrete").hidden=!faltaAnotar();$("novidade").hidden=!tem||viu("v15")||!viu("passeio");$("rapida-hoje").hidden=!tem;
+  // Hoje: uma tarefa grande e as que vêm depois, numeradas.
+  const H=O.paraHoje(F,now,minha),t=H[0],resto=F.filter(x=>!done(x)&&!x.grupo).length-Math.min(H.length,5);
+  $("passo").innerHTML=t?`<p class="eb">Comece por aqui${t.due&&t.due<=now?t.due<now?", atrasada desde "+br(t.due):", é para hoje":""}</p><h2>${esc(t.name)}</h2><p class="n">${esc(t.next)}</p><div class="btns">${A_(t.link,'class="b"')}<button class="b ${t.link?"lt":""}" data-do="${chave(t)}">Já fiz</button><button class="b lt" data-ficha="${chave(t)}">Mudar</button></div>`:tem?`<p class="eb">Tudo em dia</p><h2>Nada depende de você agora</h2><p class="n">Aproveite. Se lembrar de algo, anote aqui embaixo.</p>`:`<p class="eb">Central pronta</p><h2>A cidade ainda está vazia</h2><p class="n">Crie o primeiro projeto e a primeira casa aparece.</p>`;
+  $("depois").hidden=H.length<2&&resto<1;$("depois").querySelector("h2").hidden=H.length<2;$("fila").innerHTML=H.slice(1,5).map((x,i)=>linha(x,{n:i+2,proj:1})).join("");$("vertodas").textContent=resto>0?`Ver mais ${resto} ${resto===1?"tarefa":"tarefas"}`:"Ver todas as tarefas";
+  const R=steps();$("pvazio").hidden=R.length>0;
+  {
+    const was=new Map([...document.querySelectorAll("#fases details")].map(d=>[d.dataset.k,d.open])),K=[...new Set(R.map(x=>x.fase))],cur=K.find(k=>R.some(x=>x.fase===k&&!done(x)));
+    $("fases").innerHTML=K.map((k,i)=>{const G=R.filter(x=>x.fase===k),n=G.filter(done).length,c=113.1,all=n===G.length;
+      return`<details data-k="${esc(k)}" ${(was.has(k)?was.get(k):k===cur)?"open":""}><summary><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" fill="${k===cur?"#ffc93c":"none"}" stroke="var(--line)" stroke-width="5"/>${n?`<circle cx="22" cy="22" r="18" fill="none" stroke="#cf5a3c" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(c*n/G.length).toFixed(1)} ${c}" transform="rotate(-90 22 22)"/>`:""}${all?'<path d="m15 22.500 5 5 9-10" fill="none" stroke="currentColor" stroke-width="3.500" stroke-linecap="round"/>':`<text x="22" y="27.500" text-anchor="middle" font-size="16" font-weight="800" font-family="Gabarito,sans-serif" fill="${k===cur?"#14283a":"currentColor"}">${i+1}</text>`}</svg><span><b>${esc(k.replace(/^\d+\.\s*/,"")||"Sem fase")}</b><span>${n} de ${G.length} ${G.length===1?"feito":"feitos"}${k===cur?". Você está aqui":""}</span></span></summary><ul class="solta">${G.map(x=>linha(x,{meio:x.goal?`<p class="m">Pronto quando: ${esc(x.goal)}</p>`:""})).join("")}</ul></details>`}).join("");
   }
   const main=P.filter(p=>!p.grupo),grupos=[...new Set(P.map(p=>p.grupo).filter(Boolean))],casa=p=>`<button class="casa" data-open="${esc(p.id)}">${house(p.sit,p.name)}<span>${esc(p.name)}</span></button>`,n=main.filter(p=>rank(p.sit)===0).length;
-  $("ptxt").textContent=(n?n===1?"1 casa espera você. ":n+" casas esperam você. ":"Nenhuma casa espera você. ")+"Toque para entrar.";
-  $("ruas").innerHTML=RUA.map((r,i)=>{const G=main.filter(p=>rank(p.sit)===i);return G.length?`<section class="rua"><h2>${r}<span>${G.length}</span></h2><div class="casas">${G.map(casa).join("")}</div></section>`:""}).join("")+grupos.map(g=>`<section class="rua"><h2>${esc(g)}<span>para depois</span></h2><div class="casas">${P.filter(p=>p.grupo===g).map(casa).join("")}</div></section>`).join("")||'<p class="vazio">Nenhum projeto ainda.</p>';
-  const openD=new Set([...document.querySelectorAll("#tasks details[open]")].map(d=>d.dataset.k)),has=(t,w)=>w==="eu"?!t.who||norm(t.who).includes(eu):norm(t.who).includes(w),openT=L.filter(t=>!done(t)&&!t.grupo),D=L.filter(done),show=openT.filter(t=>who==="Todas"||has(t,who));
-  $("who").hidden=!L.some(t=>norm(t.who).includes("claude"));if($("who").hidden)who="Todas";
-  $("who").innerHTML=[["Todas","Todas",openT.length],["eu","Suas",openT.filter(t=>has(t,"eu")).length],["claude","Do Claude",openT.filter(t=>has(t,"claude")).length]].map(([v,l,n])=>`<button data-who="${v}" aria-pressed="${who===v}">${l} ${n}</button>`).join("");
-  $("ttxt").textContent=D.length+(D.length===1?" já resolvida":" já resolvidas")+". Toque no círculo quando terminar outra.";
-  const item=t=>linha(t,`<p>${esc(t.next)}</p>`,true),fold=(k,h,G)=>G.length?`<details data-k="${esc(k)}" ${openD.has(k)?"open":""}><summary>${esc(h)} (${G.length})</summary><ul class="solta">${G.map(item).join("")}</ul></details>`:"";
-  const groups=[...new Set(show.map(t=>t.pri))].sort((a,b)=>a.localeCompare(b,"pt",{numeric:true})),nm=g=>g.replace(/^\d+\.\s*/,"")||"Sem prioridade";
-  $("tasks").innerHTML=(groups.filter(g=>/^[12]/.test(g)).map(g=>`<section class="g lista"><h2>${esc(nm(g))}</h2><ul>${show.filter(t=>t.pri===g).map(item).join("")}</ul></section>`).join("")||'<p class="vazio">Nada para esta semana aqui.</p>')+groups.filter(g=>!/^[12]/.test(g)).map(g=>fold(g,nm(g),show.filter(t=>t.pri===g))).join("")+[...new Set(L.map(t=>t.grupo).filter(Boolean))].map(g=>fold("g:"+g,g+", para depois",L.filter(t=>t.grupo===g&&!done(t)))).join("")+fold("ok","Já resolvidas",D);
+  $("ptxt").textContent=(n?n===1?"1 casa espera você. ":n+" casas esperam você. ":"Nenhuma casa espera você. ")+"Toque para entrar, mudar ou excluir.";
+  $("ruas").innerHTML=RUA.map((r,i)=>{const G=main.filter(p=>rank(p.sit)===i);return G.length?`<section class="rua"><h2>${r}<span>${G.length}</span></h2><div class="casas">${G.map(casa).join("")}</div></section>`:""}).join("")+grupos.map(g=>`<section class="rua"><h2>${esc(g)}<span>à parte</span></h2><div class="casas">${P.filter(p=>p.grupo===g).map(casa).join("")}</div></section>`).join("")||'<p class="vazio">Nenhum projeto ainda.</p>';
+  drawTarefas(F);
 }
-function drawIdeas(){$("ilist").innerHTML=pega("ideias").sort((a,b)=>a.em<b.em?1:-1).map(i=>`<li><p class="x">${esc(i.texto)}</p><div><span class="sm">${esc(new Date(i.em).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"}))}</span><button data-del="${esc(i.id)}">Apagar</button></div></li>`).join("")}
+const largo=()=>innerWidth>=760;
+function drawTarefas(F=fazeres()){
+  const abertas=F.filter(t=>!done(t)&&!t.grupo),D=F.filter(done).sort((a,b)=>a.feito<b.feito?1:-1),q=norm(busca);
+  const FIL=[["Todas","Todas",()=>true],["eu","Minhas",minha],["claude","Do Claude",t=>norm(t.who).includes("claude")],["din","Dão dinheiro",t=>t.din>0]].map(f=>[...f,abertas.filter(f[2]).length]);
+  if(!FIL.some(f=>f[0]===who&&(f[3]||who==="Todas")))who="Todas";
+  const F2=FIL.filter(f=>f[0]==="Todas"||f[3]&&(f[0]!=="eu"||f[3]<abertas.length));$("who").hidden=F2.length<2;
+  $("who").innerHTML=F2.map(([v,l,,n])=>`<button data-who="${v}" aria-pressed="${who===v}">${l} ${n}</button>`).join("");
+  $("b-busca").hidden=ordenando||F.length<4;$("procura").hidden=ordenando||!procurando;$("b-busca").setAttribute("aria-expanded",procurando);$("b-busca").textContent=procurando?"Fechar busca":"Buscar";$("rapida-tarefas").hidden=ordenando;$("feito-ordem").hidden=!ordenando;$("b-ordem").hidden=$("b-organizar").hidden=ordenando||abertas.length<2;
+  $("ttxt").textContent=ordenando?"Arraste pelos três riscos ou use as setas.":abertas.length?`${abertas.length} ${abertas.length===1?"aberta":"abertas"}, na ordem em que você deve fazer.`:"Nada aberto. Anote a primeira.";
+  const bate=t=>!q||norm(t.name+" "+t.next+" "+t.who).includes(q),mostra=ordenando?abertas:abertas.filter(FIL.find(f=>f[0]===who)[2]).filter(bate);
+  const era=new Map([...document.querySelectorAll("#tasks details")].map(d=>[d.dataset.k,d.open]));let c=0;
+  $("aba-lista").classList.toggle("ordem",ordenando);
+  const quadro=O.NIVEIS.map((nm,i)=>{const n=i+1,G=mostra.filter(t=>O.nivel(t.pri)===n);if(!G.length&&!ordenando&&!largo())return"";
+    const lis=G.map(t=>{c++;return ordenando?linhaOrdem(t):linha(t,{n:c,proj:1})}).join(""),k="n"+n,aberto=ordenando||q||(era.has(k)?era.get(k):n<=2||largo());
+    return`<details class="nv n${n}" data-k="${k}" ${aberto?"open":""}><summary><b>${nm}</b><span>${G.length}</span></summary>${n===1&&G.length>3&&!ordenando&&!q?`<p class="dica">São ${G.length} aqui. Com até 3 fica mais fácil começar.</p>`:""}<ul data-col="${n}">${lis}</ul>${G.length?"":'<p class="nada">Nada aqui.</p>'}</details>`}).join("");
+  const dobra=(k,h,G)=>G.length?`<details class="extra" data-k="${esc(k)}" ${era.get(k)||q?"open":""}><summary>${esc(h)} (${G.length})</summary><ul class="solta">${G.map(t=>linha(t)).join("")}</ul></details>`:"";
+  $("tasks").innerHTML=(mostra.length||ordenando?`<div class="quadro">${quadro}</div>`:`<p class="vazio">${q||who!=="Todas"?"Nada encontrado.":"Nenhuma tarefa aberta."}</p>`)+(ordenando?"":[...new Set(F.map(t=>t.grupo).filter(Boolean))].map(g=>dobra("g:"+g,g+", à parte",F.filter(t=>t.grupo===g&&!done(t)&&bate(t)))).join("")+dobra("ok","Já feitas",D.filter(bate)));
+}
+function drawAba(){
+  for(const a of["lista","passos","plano"])$("aba-"+a).hidden=a!==aba;
+  document.querySelectorAll(".abas a").forEach(a=>a.dataset.aba===aba?a.setAttribute("aria-current","true"):a.removeAttribute("aria-current"));
+}
+function drawIdeas(){$("ilist").innerHTML=pega("ideias").sort((a,b)=>a.em<b.em?1:-1).map(i=>`<li><p class="x">${esc(i.texto)}</p><div><span class="sm">${esc(new Date(i.em).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"}))}</span><span class="ops"><button data-tarefa="${esc(i.id)}">Virar tarefa</button><button data-edit="ideias/${esc(i.id)}">Editar</button><button data-apaga="ideias/${esc(i.id)}">Excluir</button></span></div></li>`).join("")}
 const mapa=()=>pega("cofre").sort((a,b)=>!!a.onde-!!b.onde||(a.criada<b.criada?-1:1));
 function drawVault(){
   const L=mapa(),u=https(ajuste("cofre"));$("abrir").hidden=!u;if(u)$("abrir").querySelector("a").href=u;$("cvazio").hidden=L.length>0;
@@ -200,83 +236,165 @@ const guias=()=>pega("guias").sort((a,b)=>(a.ordem??99)-(b.ordem??99)||(String(a
 const VISTO='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7" fill="none" stroke="currentColor" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function cartao(g){const n=g.p.filter(done).length,t=g.p.length,x=g.p.find(p=>!done(p)),c=163.4;
   return`<button class="cont" data-guia="${esc(g.id)}"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" fill="none" stroke="#ffffff40" stroke-width="8"/>${n?`<circle cx="32" cy="32" r="26" fill="none" stroke="#ffc93c" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(c*n/t).toFixed(1)} ${c}" transform="rotate(-90 32 32)"/>`:""}<text x="32" y="38" text-anchor="middle" font-size="17" font-weight="800" font-family="Gabarito,sans-serif" fill="#fff">${n}/${t}</text></svg><span><b>${esc(g.titulo)}</b>${x?`${n?"Continue":"Comece"}: ${esc(x.titulo)}`:"Tudo pronto!"}</span></button>`}
-function drawGuias(){const G=guias(),L=G.filter(g=>g.p.some(p=>!done(p)));$("continuar").innerHTML=L.slice(0,2).map(cartao).join("");$("guias").innerHTML=[...L,...G.filter(g=>!L.includes(g))].map(cartao).join("");if(gid)drawGuia()}
+function drawGuias(){const G=guias(),L=G.filter(g=>g.p.some(p=>!done(p)));$("continuar").innerHTML=L.slice(0,2).map(cartao).join("");$("gvazio").hidden=G.length>0;$("guias").innerHTML=[...L,...G.filter(g=>!L.includes(g))].map(cartao).join("");if(gid)drawGuia()}
 function drawGuia(){
   const g=guias().find(g=>g.id===gid);if(!g)return;const L=g.p,n=L.filter(done).length,i=Math.max(0,gsel?L.findIndex(p=>p.id===gsel):L.findIndex(p=>!done(p))),x=L[i],fim=n===L.length&&!gsel;
   $("gt").textContent=g.titulo;$("gs").textContent=`${n} de ${L.length} ${L.length===1?"passo feito":"passos feitos"}.${g.porque?" "+g.porque:""}`;
   $("trilha").innerHTML=L.map((p,k)=>`<li><button class="${done(p)?"ok":""}" data-passo="${esc(p.id)}" ${k===i&&!fim?'aria-current="step"':""} aria-label="Passo ${k+1}: ${esc(p.titulo)}${done(p)?", feito":""}">${done(p)?VISTO:k+1}</button></li>`).join("");
-  $("gpasso").innerHTML=fim?`<p class="eb">Todos os passos feitos</p><h2>Terminou!</h2><p class="x">Mais bandeirinhas na sua cidade.</p><div class="btns"><a class="b" href="#hoje">Voltar para Hoje</a></div>`:`<p class="eb">Passo ${i+1} de ${L.length}</p><h2>${esc(x.titulo)}</h2>${x.texto?`<p class="x">${esc(x.texto)}</p>`:""}${x.aviso?`<p class="av">${esc(x.aviso)}</p>`:""}<div class="btns">${A_(lk(x.url,x.botao),'class="b"')}${done(x)?`<button class="b lt" data-undo="passos/${esc(x.id)}">Não estava pronto</button>`:`<button class="b ${https(x.url)?"lt":""}" data-do="passos/${esc(x.id)}">Feito, próximo</button>`}</div>`;
-  $("gtodos").lastElementChild.innerHTML=L.map(p=>`<li><button class="ck ${done(p)?"on":""}" data-${done(p)?"undo":"do"}="passos/${esc(p.id)}" aria-label="${done(p)?"Reabrir":"Marcar como feito"}: ${esc(p.titulo)}"><i></i></button><div><h3><button class="tt" data-passo="${esc(p.id)}">${esc(p.titulo)}</button></h3>${p.texto?`<p class="m x">${esc(p.texto)}</p>`:""}</div></li>`).join("");
+  $("gpasso").innerHTML=fim?`<p class="eb">Todos os passos feitos</p><h2>Terminou!</h2><p class="x">Mais bandeirinhas na sua cidade.</p><div class="btns"><a class="b" href="#hoje">Voltar para Hoje</a></div>`:`<p class="eb">Passo ${i+1} de ${L.length}</p><h2>${esc(x.titulo)}</h2>${x.texto?`<p class="x">${esc(x.texto)}</p>`:""}${x.aviso?`<p class="av">${esc(x.aviso)}</p>`:""}<div class="btns">${A_(lk(x.url,x.botao),'class="b"')}${done(x)?`<button class="b lt" data-undo="passos/${esc(x.id)}">Não estava pronto</button>`:`<button class="b ${https(x.url)?"lt":""}" data-do="passos/${esc(x.id)}">Feito, próximo</button>`}<button class="b lt" data-ficha="passos/${esc(x.id)}">Mudar</button></div>`;
+  $("gtodos").lastElementChild.innerHTML=L.map(p=>linha({coll:"passos",id:p.id,name:p.titulo,next:p.texto,feito:p.feito,sit:"",who:""})).join("");
 }
-function novoGuia(id){
+// Com "de", uma tarefa grande vira passo a passo e sai da lista.
+function novoGuia(id,de){
   const g=id?guias().find(g=>g.id===id):null;
-  mostrar(`<form class="in" id="fg"><h2 id="dt" style="font-size:26px">${g?"Acrescentar passos":"Novo passo a passo"}</h2>${g?"":'<label for="g-t">O que você quer fazer</label><input id="g-t" maxlength="120" autocomplete="off">'}<label for="g-p">Passos, um por linha</label><textarea id="g-p" style="min-height:180px"></textarea><p class="erro" id="en" aria-live="polite" style="margin-top:12px"></p><div class="btns"><button class="b">Salvar</button><button type="button" class="b lt" data-close>Cancelar</button>${g?'<button type="button" class="b lt" id="g-x" style="color:var(--red)">Apagar este passo a passo</button>':""}</div></form>`);
+  mostrar(`<form class="in" id="fg"><h2 id="dt" style="font-size:26px">${g?"Acrescentar passos":"Novo passo a passo"}</h2>${g?"":'<label for="g-t">O que você quer fazer</label><input id="g-t" maxlength="120" autocomplete="off" value="'+esc(de?de.name:"")+'">'}<label for="g-p">Passos, um por linha</label><textarea id="g-p" style="min-height:180px"></textarea><p class="erro" id="en" aria-live="polite" style="margin-top:12px"></p><div class="btns"><button class="b">Salvar</button><button type="button" class="b lt" data-close>Cancelar</button></div></form>`);
   $("fg").onsubmit=e=>{e.preventDefault();const t=g?g.titulo:$("g-t").value.trim(),L=$("g-p").value.split("\n").map(l=>l.replace(/^\s*(\d+[.)]|[-*])\s*/,"").trim()).filter(Boolean).slice(0,60);
     if(!t||!L.length)return $("en").textContent="Escreva o nome e pelo menos um passo.";if([t,L.join(" "),...L].some(secret))return $("en").textContent="Isso parece uma senha, chave ou frase de recuperação, então não salvei.";
-    const k=g?g.id:"g"+uid(),de=g?Math.max(...g.p.map(p=>p.ordem??0)):0;dlg.close();L.forEach((l,i)=>N.mudar(A.itens,"passos","p"+uid(),{guia:k,titulo:l.slice(0,300),ordem:de+i+1}));
-    muda("guias",k,g?{titulo:t}:{titulo:t,criada:new Date().toISOString()},(g?"Mais passos em ":"Novo passo a passo: ")+t+": "+L.join("; "));location.hash="#guia-"+k;if(g)drawGuia()};
-  if(g)$("g-x").onclick=()=>{dlg.close();muda("guias",g.id,{_x:true},"Apagado: "+g.titulo);location.hash="#hoje";toast("Apagado",()=>muda("guias",g.id,{_x:false}))};
+    const k=g?g.id:"g"+uid(),fim=g?Math.max(...g.p.map(p=>p.ordem??0)):0;dlg.close();L.forEach((l,i)=>N.mudar(A.itens,"passos","p"+uid(),{guia:k,titulo:l.slice(0,300),ordem:fim+i+1}));
+    muda("guias",k,g?{titulo:t}:{titulo:t,...(de&&de.next?{porque:de.next}:{}),criada:new Date().toISOString()},(g?"Mais passos em ":"Novo passo a passo: ")+t+": "+L.join("; "));if(de)muda(de.coll,de.id,{_x:true});location.hash="#guia-"+k;if(g)drawGuia();if(de)toast("Virou passo a passo",()=>{N.mudar(A.itens,"guias",k,{_x:true});muda(de.coll,de.id,{_x:false});location.hash="#tarefas"})};
 }
-function drawItens(){
-  const I=pega("paravoce").sort((a,b)=>(a.ordem??99)-(b.ordem??99)||(String(a.criada)<String(b.criada)?-1:1)),L=I.filter(i=>!i.feito),D=I.filter(i=>i.feito),n=L.length;
-  $("itens").innerHTML=L.map(i=>`<li><div><h2>${esc(i.titulo)}</h2><p>${esc(i.porque)}</p></div><div class="btns">${A_(lk(i.url,i.botao),'class="b"')}<button class="b lt" data-do="paravoce/${esc(i.id)}">Já fiz</button></div></li>`).join("");
-  $("ivazio").hidden=n>0;$("ivazio").textContent="Nada esperando você. Quando surgir algo para abrir, aparece aqui.";
-  $("vtxt").textContent=n?(n===1?"1 coisa espera você. ":n+" coisas esperam você. ")+"Comece pela primeira.":"Tudo o que você precisa abrir fica aqui.";
-  $("atalho").hidden=!n;$("atxt").textContent=n===1?"1 coisa para abrir":n+" coisas para abrir";
-  $("ifeitos").hidden=!D.length;$("ifeitos").firstElementChild.textContent=`Já resolvidas (${D.length})`;
-  $("ifeitos").lastElementChild.innerHTML=D.map(i=>`<li><button class="ck on" data-undo="paravoce/${esc(i.id)}" aria-label="Reabrir: ${esc(i.titulo)}"><i></i></button><div><h3>${esc(i.titulo)}</h3><p class="m">${A_(lk(i.url,"Abrir de novo"),'style="color:var(--blue)"')}</p></div></li>`).join("");
-}
-function tudo(){draw();drawGuias();drawItens();drawVault();drawIdeas()}
+function tudo(){if(arrasto)return;draw();marcaNovo();drawGuias();drawVault();drawIdeas()}
 
 /* ---------- Ações ---------- */
-let tt;function toast(msg,undo){const t=$("toast");t.firstElementChild.textContent=msg;t.lastElementChild.hidden=!undo;t.lastElementChild.onclick=()=>{t.hidden=true;undo()};t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,8000)}
+let tt;function toast(msg,undo,rotulo="Desfazer"){const t=$("toast");t.lastElementChild.textContent=rotulo;t.firstElementChild.textContent=msg;t.lastElementChild.hidden=!undo;t.lastElementChild.onclick=()=>{t.hidden=true;undo()};t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,8000)}
 // Barra o que parece segredo: 12 a 24 palavras seguidas, chaves e tokens conhecidos. Senhas ficam no cofre, não aqui.
 function secret(s){const w=norm(s).split(/\s+/);return[12,15,18,21,24].includes(w.length)&&w.every(x=>/^[a-z]{3,8}$/.test(x))||/\b(gh[pousr]_\w{20,}|github_pat_\w{20,}|sk-[\w-]{20,}|APP_USR-[\w-]{20,}|\d{8,10}:[\w-]{30,}|[5KL][1-9A-HJ-NP-Za-km-z]{50,51}|[0-9a-fA-F]{64}|[xyz]prv\w{50,}|nsec1\w{50,})\b/.test(s)||/-----BEGIN|\b(senha|pin)\s*[:=]\s*\S/i.test(s)}
-const nomeDe=x=>x.tarefa||x.titulo||x.projeto||"";
+const nomeDe=x=>x.tarefa||x.titulo||x.projeto||x.texto?.slice(0,60)||"";
 const separa=c=>{const k=c.indexOf("/");return[c.slice(0,k),c.slice(k+1)]};
+// A mesma tarefa pode estar na Lista e no Plano: o que muda numa muda na outra.
+const gemeas=(coll,id,n)=>coll!=="tarefas"&&coll!=="roadmap"?[[coll,id]]:[[coll,id],...["tarefas","roadmap"].flatMap(c=>pega(c).filter(y=>nomeCurto(nomeDe(y))===nomeCurto(n)&&!(c===coll&&y.id===id)).map(y=>[c,y.id]))];
 function marcar(chave,sim){
   const[coll,id]=separa(chave),x=pega(coll).find(x=>x.id===id);if(!x)return;const v=sim?new Date().toISOString():"",n=nomeDe(x);
-  // A mesma tarefa pode estar em Tarefas e em Seu caminho: marca as duas.
-  const iguais=!FORM[coll]?[[coll,id]]:["tarefas","roadmap"].flatMap(c=>pega(c).filter(y=>nomeCurto(nomeDe(y))===nomeCurto(n)).map(y=>[c,y.id]));
+  const iguais=gemeas(coll,id,n);
   for(const[c,i]of iguais)N.mudar(A.itens,c,i,{feito:v});
   muda(coll,id,{feito:v},(sim?"Feito: ":"Reaberto: ")+n);
   if(coll==="passos"&&sim){gsel="";drawGuia();if(!$("guia").hidden)scrollTo({top:0,behavior:"smooth"})}
-  if(sim)toast(coll==="passos"?"Passo feito!":coll==="paravoce"?"Resolvido!":"Feito! Mais uma bandeirinha.",()=>marcar(chave,false));
+  if(sim)toast(coll==="passos"?"Passo feito!":"Feito! Mais uma bandeirinha.",()=>marcar(chave,false));
 }
+const TAREFA=[["grupo","Separar em um grupo à parte","lista"],["volta","Esconder até","date"]];
 const FORM={
-  tarefas:["tarefa","Nova tarefa","Mudar tarefa",[["tarefa","O que é",1],["proximo","Próximo passo",2],["prioridade","Quando",PRI],["situacao","Situação",FAZ],["prazo","Prazo","date"],["quem","Quem faz"],["link","Link","url"]]],
-  projetos:["projeto","Novo projeto","Mudar projeto",[["projeto","Nome",1],["situacao","Situação",SIT],["proximo","Próximo passo",2],["agora","Em que pé está",2],["prioridade","Prioridade",PRI],["quem","Quem faz"],["link","Link","url"]]],
-  roadmap:["tarefa","Novo passo","Mudar passo",[["tarefa","O que fazer",1],["fase","Fase","fase"],["meta","Pronto quando"],["situacao","Situação",FAZ],["prazo","Prazo","date"],["quem","Quem faz"],["link","Link","url"]]],
+  tarefas:["tarefa","Nova tarefa","Editar tarefa",[["tarefa","O que é",1],["prioridade","Quando","quando"],["proximo","Próximo passo",2]],[["prazo","Prazo","date"],["projeto","Projeto","projeto"],["situacao","Situação",FAZ],["quem","Quem faz"],["link","Link","url"],["dinheiro","Dá dinheiro","sim"],...TAREFA]],
+  paravoce:["titulo","Nova tarefa","Editar tarefa",[["titulo","O que é",1],["prioridade","Quando","quando"],["porque","O que fazer",2]],[["prazo","Prazo","date"],["projeto","Projeto","projeto"],["url","Link","url"],["botao","Nome do botão do link"],...TAREFA]],
+  projetos:["projeto","Novo projeto","Editar projeto",[["projeto","Nome",1],["situacao","Situação",SIT],["proximo","Próximo passo",2]],[["agora","Em que pé está",2],["prioridade","Prioridade","quando"],["quem","Quem faz"],["link","Link","url"],["dinheiro","Dá dinheiro","sim"],["grupo","Separar em um grupo à parte","lista"]]],
+  roadmap:["tarefa","Novo passo do plano","Editar passo do plano",[["tarefa","O que fazer",1],["fase","Fase","lista"],["meta","Pronto quando"]],[["situacao","Situação",FAZ],["prazo","Prazo","date"],["quem","Quem faz"],["link","Link","url"]]],
+  passos:["titulo","Novo passo","Editar passo",[["titulo","O que fazer",1],["texto","Como fazer",2]],[["aviso","Cuidado"],["url","Link","url"],["botao","Nome do botão do link"]]],
+  guias:["titulo","Novo passo a passo","Editar passo a passo",[["titulo","Nome",1],["porque","Para que serve"]],[]],
+  ideias:["texto","Nova ideia","Editar ideia",[["texto","Ideia",2]],[]],
 };
-function editar(coll,id){
-  const[chave,novo,mudarT,campos]=FORM[coll],x=id?pega(coll).find(x=>x.id===id):null;if(id&&!x)return;const v=x||{quem:ajuste("nome"),situacao:campos.find(c=>c[0]==="situacao")[2][0],prioridade:PRI[1]};
+const NUM={dinheiro:1};
+function editar(coll,id,pre){
+  const[ch,novo,mudarT,base,extra]=FORM[coll],campos=[...base,...extra],x=id?pega(coll).find(x=>x.id===id):null;if(id&&!x)return;
+  const v=x||{quem:ajuste("nome"),situacao:campos.find(c=>c[0]==="situacao")?.[2][0],prioridade:PRI[1],...pre};
   const campo=([c,r,tipo])=>{const a=`id="e-${c}" name="${c}"`,val=String(v[c]??"");
-    if(tipo===2)return`<label for="e-${c}">${r}</label><textarea ${a} maxlength="2000">${esc(val)}</textarea>`;
-    if(Array.isArray(tipo)||tipo==="fase"){const base=tipo==="fase"?[]:tipo,op=[...new Set([...base,...pega(coll).map(y=>y[c]).filter(Boolean),...(val?[val]:[])])];if(tipo==="fase"){op.sort((a,b)=>a.localeCompare(b,"pt",{numeric:true}));if(!op.length)op.push("1. Começo")}return`<label for="e-${c}">${r}</label><select ${a}>${op.map(o=>`<option value="${esc(o)}" ${o===val?"selected":""}>${esc(c==="situacao"?o:o.replace(/^\d+\.\s*/,""))}</option>`).join("")}</select>`}
+    if(tipo===2)return`<label for="e-${c}">${r}</label><textarea ${a} maxlength="${coll==="ideias"?8000:2000}">${esc(val)}</textarea>`;
+    if(tipo==="quando")return`<fieldset class="esc"><legend>${r}</legend>${O.NIVEIS.map((t,i)=>`<label class="e${i+1}"><input type="radio" name="${c}" value="${i+1}" ${O.nivel(val||(coll==="paravoce"?PRI[1]:""))===i+1?"checked":""}><span>${t}</span></label>`).join("")}</fieldset>`;
+    if(tipo==="sim")return`<label class="sim"><input type="checkbox" ${a} ${v[c]>0?"checked":""}><span>${r}</span></label>`;
+    if(tipo==="projeto")return`<label for="e-${c}">${r}</label><select ${a}><option value="">Nenhum</option>${projects().map(p=>`<option value="${esc(p.id)}" ${p.id===val?"selected":""}>${esc(p.name)}</option>`).join("")}</select>`;
+    if(tipo==="lista"){const op=[...new Set(["tarefas","projetos","paravoce"].includes(coll)?["tarefas","projetos","paravoce"].flatMap(k=>pega(k).map(y=>y[c])):pega(coll).map(y=>y[c]))].filter(Boolean).sort((a,b)=>a.localeCompare(b,"pt",{numeric:true}));return`<label for="e-${c}">${r}</label><input ${a} list="l-${c}" maxlength="80" autocomplete="off" value="${esc(val)}" placeholder="${c==="fase"?"1. Começo":"Deixe vazio para ficar na lista"}"><datalist id="l-${c}">${op.map(o=>`<option value="${esc(o)}">`).join("")}</datalist>`}
+    if(Array.isArray(tipo))return`<label for="e-${c}">${r}</label><select ${a}>${[...new Set([...tipo,...(val?[val]:[])])].map(o=>`<option ${o===val?"selected":""}>${esc(o)}</option>`).join("")}</select>`;
     return`<label for="e-${c}">${r}</label><input ${a} type="${tipo==="date"?"date":"text"}" ${tipo==="url"?'inputmode="url" placeholder="https://"':""} maxlength="600" autocomplete="off" value="${esc(val)}">`};
-  mostrar(`<form class="in" id="fe"><h2 id="dt" style="font-size:26px">${x?mudarT:novo}</h2>${campos.map(campo).join("")}<p class="erro" id="en" aria-live="polite" style="margin-top:12px"></p><div class="btns"><button class="b">Salvar</button><button type="button" class="b lt" data-close>Cancelar</button>${x?'<button type="button" class="b lt" id="ex" style="color:var(--red)">Apagar</button>':""}</div></form>`);
-  $("fe").onsubmit=e=>{e.preventDefault();const d={};for(const[c]of campos){const n=$("e-"+c).value.trim();if(n!==String(x?.[c]??""))d[c]=n}
-    const nome=$("e-"+chave).value.trim();if(!nome)return $("en").textContent="Escreva um nome.";
-    if(d.link&&!https(d.link))return $("en").textContent="O link precisa começar com https://";
-    if(Object.values(d).some(secret))return $("en").textContent="Isso parece uma senha, chave ou frase de recuperação, então não salvei.";
+  mostrar(`<form class="in" id="fe"><h2 id="dt" style="font-size:26px">${x?mudarT:novo}</h2>${base.map(campo).join("")}${extra.length?`<details id="e-mais"><summary>Mais opções</summary>${extra.map(campo).join("")}</details>`:""}<p class="erro" id="en" aria-live="polite" style="margin-top:12px"></p><div class="btns fixos"><button class="b">Salvar</button><button type="button" class="b lt" data-close>Cancelar</button>${x?`<button type="button" class="b lt ruim" id="ex">Excluir</button>`:""}</div></form>`);
+  $("fe").onsubmit=e=>{e.preventDefault();const d={},erro=t=>{$("en").textContent=t;$("en").scrollIntoView({block:"center"})};
+    for(const[c,,tipo]of campos){
+      if(tipo==="quando"){const n=Number($("fe").querySelector(`[name="${c}"]:checked`)?.value||2);if(!x||O.nivel(x[c]||(coll==="paravoce"?PRI[1]:""))!==n){d[c]=PRI[n-1];if(x&&CAMPO(coll,"ordem"))d.ordem=O.SEM_ORDEM}continue}
+      if(tipo==="sim"){const s=$("e-"+c).checked;if(s!==(x?.[c]>0))d[c]=s?1:0;continue}
+      const n=$("e-"+c).value.trim();if(n!==String(x?.[c]??""))d[c]=n}
+    const nome=$("e-"+ch).value.trim();if(!nome)return erro("Escreva um nome.");
+    const u=d.link||d.url;if(u&&!https(u))return erro("O link precisa começar com https://");
+    if(Object.values(d).some(secret))return erro("Isso parece uma senha, chave ou frase de recuperação, então não salvei.");
     dlg.close();if(!Object.keys(d).length)return;if(coll==="projetos")d.mudou=today();if(!x&&coll==="roadmap")d.ordem=Date.now()/1e9;
-    muda(coll,x?x.id:"n"+uid(),d,(x?"Mudou: ":"Novo: ")+nome+" ("+coll+") "+JSON.stringify(d));toast("Salvo")};
-  if(x)$("ex").onclick=()=>{dlg.close();muda(coll,id,{_x:true},"Apagado: "+nomeDe(x));toast("Apagado",()=>muda(coll,id,{_x:false},"Voltou: "+nomeDe(x)))};
+    if(x&&d[ch]&&(coll==="tarefas"||coll==="roadmap"))for(const[c,i]of gemeas(coll,id,nomeDe(x)).slice(1))N.mudar(A.itens,c,i,{tarefa:d[ch]});
+    if(!x&&pre)for(const[c,w]of Object.entries(pre))if(!(c in d)&&w!==""&&CAMPO(coll,c)&&!campos.some(k=>k[0]===c))d[c]=w;
+    muda(coll,x?x.id:"n"+uid(),d,coll==="ideias"?undefined:(x?"Mudou: ":"Novo: ")+nome+" ("+coll+") "+JSON.stringify(d));toast("Salvo")};
+  if(x)$("ex").onclick=()=>apagar(coll+"/"+id);
+}
+const CAMPO=(coll,c)=>N.CAMPOS[coll].includes(c);
+// Muda campos de um item e devolve como desfazer.
+function troca(k,campos,diario){
+  const[coll,id]=separa(k),x=pega(coll).find(x=>x.id===id);if(!x)return()=>{};
+  const antes=Object.fromEntries(Object.keys(campos).map(c=>[c,x[c]??(c==="ordem"?O.SEM_ORDEM:NUM[c]?0:"")]));
+  muda(coll,id,campos,diario);return()=>muda(coll,id,antes,diario?"Voltou atrás: "+nomeDe(x):undefined);
+}
+function apagar(k){
+  const[coll,id]=separa(k),x=pega(coll).find(x=>x.id===id);if(!x)return()=>{};const n=nomeDe(x),G=gemeas(coll,id,n),conta=coll!=="ideias"&&coll!=="cofre";
+  const poe=v=>{for(const[c,i]of G)N.mudar(A.itens,c,i,{_x:v});muda(coll,id,{_x:v},conta?(v?"Excluído: ":"Voltou: ")+n:undefined)};
+  if(dlg.open)dlg.close();poe(true);if(coll==="guias"&&gid===id)location.hash="#tarefas-passos";if(coll==="passos"){gsel="";if(gid)guias().some(g=>g.id===gid)?drawGuia():location.hash="#tarefas-passos"}
+  const volta=()=>poe(false);toast("Excluído",volta);return volta;
+}
+/* ---------- Ficha: tudo o que dá para fazer com uma tarefa ou um passo ---------- */
+const irmaos=(coll,x)=>coll==="passos"?passosDe(x.guia):steps().filter(s=>s.fase===(x.fase||""));
+function ficha(k){
+  const[coll,id]=separa(k),x=pega(coll).find(x=>x.id===id);if(!x)return;const T=coll==="tarefas"||coll==="paravoce",K=esc(k);
+  const t=T?fazeres().find(t=>t.coll===coll&&t.id===id):coll==="roadmap"?steps().find(s=>s.id===id):{coll,id,name:x.titulo,next:x.texto,link:lk(x.url,x.botao),feito:x.feito,who:"",sit:""};if(!t)return;
+  const ok=done(t),row=(a,v)=>v?`<dt>${a}</dt><dd>${esc(v)}</dd>`:"",p=T&&t.proj&&projects().find(p=>p.id===t.proj),I=T?[]:irmaos(coll,x),i=I.findIndex(y=>y.id===id);
+  mostrar(`<div class="in ficha"><h2 id="dt">${esc(t.name)}</h2>${t.next?`<p class="x">${esc(t.next)}</p>`:""}${x.aviso?`<p class="x"><b>Cuidado:</b> ${esc(x.aviso)}</p>`:""}
+<div class="btns">${ok?`<button class="b" data-undo="${K}">Reabrir</button>`:`<button class="b" data-do="${K}">Já fiz</button>`}${A_(t.link,'class="b lt"')}</div>
+<div class="acoes">${acao("editar","Editar",`data-edit="${K}"`)}${acao("apagar","Excluir",`data-apaga="${K}"`,"ruim")}</div>
+${T&&!ok&&!t.grupo?`<h3>Quando fazer</h3>${chips("Quando fazer",O.NIVEIS.map((n,i)=>[String(i+1),n]),String(O.nivel(t.pri)),"nivel").replace('class="esc"',`class="esc" data-de="${K}"`)}<div class="acoes">${acao("topo","Pôr em primeiro",`data-topo="${K}"`)}${t.volta>today()?acao("amanha","Trazer de volta",`data-adia="${K}" data-dias="0"`):acao("amanha","Só amanhã",`data-adia="${K}" data-dias="1"`)+acao("semana","Só semana que vem",`data-adia="${K}" data-dias="7"`)}${acao("dividir","Dividir em passos",`data-dividir="${K}"`)}</div>`:""}
+${I.length>1?`<div class="acoes">${i>0?acao("sobe","Subir",`data-troca="${K}" data-vai="-1"`):""}${i<I.length-1?acao("desce","Descer",`data-troca="${K}" data-vai="1"`):""}</div>`:""}
+<dl>${row("Prazo",br(t.due))}${row("Volta em",t.volta>today()?br(t.volta):"")}${row("Projeto",p?.name)}${row("Situação",t.sit)}${row("Quem faz",t.who)}${row("Pronto quando",t.goal)}${row("Grupo",t.grupo)}</dl><div class="btns"><button class="b lt" data-close>Fechar</button></div></div>`);
+}
+const daquiA=n=>{const d=new Date();d.setDate(d.getDate()+n);return ymd(d)};
+const nivelar=(k,n)=>troca(k,{prioridade:PRI[n-1],ordem:O.SEM_ORDEM},"Prioridade de "+nomeDe(pega(separa(k)[0]).find(x=>x.id===separa(k)[1])||{})+": "+O.NIVEIS[n-1]);
+function adiar(k,dias){const v=dias?daquiA(dias):"";const volta=troca(k,{volta:v});dlg.close();toast(dias?`Sai de Hoje até ${br(v)}`:"Voltou para Hoje",volta)}
+function noTopo(k){const L=fazeres().filter(t=>!done(t)&&!t.grupo),t=L.find(t=>t.coll+"/"+t.id===k);if(!t)return;const m=Math.min(1,...L.filter(y=>O.nivel(y.pri)===O.nivel(t.pri)).map(y=>y.ordem??1));const volta=troca(k,{ordem:m-1});dlg.close();toast("Agora é a primeira de "+O.NIVEIS[O.nivel(t.pri)-1],volta)}
+function trocar(k,vai){const[coll,id]=separa(k),x=pega(coll).find(x=>x.id===id),I=irmaos(coll,x),i=I.findIndex(y=>y.id===id),j=i+vai;if(!I[j])return;[I[i],I[j]]=[I[j],I[i]];I.forEach((y,n)=>{if(y.ordem!==n+1)N.mudar(A.itens,coll,y.id,{ordem:n+1})});muda(coll,id,{ordem:j+1});ficha(k);if(gid)drawGuia()}
+/* ---------- Mudar a ordem: arrastar ou usar as setas ---------- */
+const colunas=()=>Object.fromEntries([...document.querySelectorAll("#tasks ul[data-col]")].map(u=>[u.dataset.col,[...u.children].map(l=>l.dataset.item)]));
+function guardarOrdem(){const M=O.arrumacao(colunas(),fazeres());if(!M.length)return tudo();M.forEach(([k,c],i)=>{const[coll,id]=separa(k);if(i<M.length-1)N.mudar(A.itens,coll,id,c);else muda(coll,id,c,"Mudou a ordem das tarefas")})}
+function passo1(k,vai){
+  const li=document.querySelector(`#tasks li[data-item="${CSS.escape(k)}"]`);if(!li)return;const U=[...document.querySelectorAll("#tasks ul[data-col]")],u=li.parentElement,i=U.indexOf(u);
+  if(vai<0){if(li.previousElementSibling)li.previousElementSibling.before(li);else if(U[i-1])U[i-1].append(li);else return}
+  else if(li.nextElementSibling)li.nextElementSibling.after(li);else if(U[i+1])U[i+1].prepend(li);else return;
+  guardarOrdem();const b=document.querySelector(`#tasks [data-${vai<0?"sobe":"desce"}="${CSS.escape(k)}"]`);b?.focus();b?.scrollIntoView({block:"nearest"});
+}
+$("tasks").addEventListener("pointerdown",e=>{const h=e.target.closest(".pega");if(!h||arrasto||e.button)return;e.preventDefault();const li=h.closest("li");li.classList.add("indo");arrasto={li,quem:e.pointerId,x:e.clientX,y:e.clientY};
+  const rola=()=>{if(!arrasto)return;const y=arrasto.y,v=y<90?-9:y>innerHeight-130?9:0;if(v){scrollBy(0,v);encaixa()}requestAnimationFrame(rola)};rola()});
+function encaixa(){
+  const{li,x,y}=arrasto,D=[...document.querySelectorAll("#tasks .nv")],perto=r=>Math.max(r.left-x,0,x-r.right)*4+Math.max(r.top-y,0,y-r.bottom);
+  const u=D.map(d=>[perto(d.getBoundingClientRect()),d.querySelector("ul")]).sort((a,b)=>a[0]-b[0])[0][1];
+  const antes=[...u.children].find(l=>{if(l===li)return false;const r=l.getBoundingClientRect();return y<r.top+r.height/2})||null;
+  if(li.parentElement!==u||li.nextElementSibling!==antes)u.insertBefore(li,antes);
+}
+addEventListener("pointermove",e=>{if(!arrasto||e.pointerId!==arrasto.quem)return;arrasto.x=e.clientX;arrasto.y=e.clientY;encaixa()});
+for(const n of["pointerup","pointercancel"])addEventListener(n,e=>{if(!arrasto||e.pointerId!==arrasto.quem)return;arrasto.li.classList.remove("indo");arrasto=null;guardarOrdem()});
+const ordenar=v=>{ordenando=v;limpa();if(v){procurando=false;busca="";$("busca").value="";who="Todas"}drawTarefas();scrollTo({top:0})};
+/* ---------- Organizar: uma tarefa por vez, a pessoa só escolhe quando ---------- */
+function organizar(){
+  const L=fazeres().filter(t=>!done(t)&&!t.grupo).map(t=>t.coll+"/"+t.id),desfaz=[];let i=0;
+  const mostra=()=>{
+    if(i>=L.length){const n=fazeres().filter(t=>!done(t)&&!t.grupo&&O.nivel(t.pri)===1).length;mostrar(`<div class="in ficha"><h2 id="dt">Tudo no lugar</h2><p class="x">${n?`${n===1?"Ficou 1 tarefa":`Ficaram ${n} tarefas`} em Fazer agora. Comece pela primeira da tela Hoje.`:"Nenhuma tarefa ficou em Fazer agora. A tela Hoje segue pela semana."}</p><div class="btns"><button class="b" id="o-hoje">Ir para Hoje</button><button class="b lt" id="o-volta">Voltar uma</button><button class="b lt" data-close>Fechar</button></div></div>`);$("o-hoje").onclick=()=>{dlg.close();location.hash="#hoje"};$("o-volta").onclick=atras;return}
+    const t=fazeres().find(t=>t.coll+"/"+t.id===L[i]);if(!t){i++;desfaz.push(null);return mostra()}
+    mostrar(`<div class="in ficha" id="org"><p class="soft" id="o-n">${i+1} de ${L.length}</p><h2 id="dt">${esc(t.name)}</h2>${t.next?`<p class="x">${esc(t.next)}</p>`:""}<h3>Quando você quer fazer?</h3>${chips("Quando",O.NIVEIS.map((n,k)=>[String(k+1),n]),String(O.nivel(t.pri)),"o")}<div class="acoes">${acao("tarefa","Já fiz",'id="o-fiz"')}${acao("apagar","Excluir",'id="o-x"',"ruim")}</div><div class="btns">${i?'<button class="b lt" id="o-volta">Voltar uma</button>':""}<button class="b lt" data-close>Parar aqui</button></div></div>`);
+    const k=L[i],vai=f=>{desfaz.push(f);i++;mostra()};
+    dlg.querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>vai(Number(b.dataset.o)===O.nivel(t.pri)?null:nivelar(k,Number(b.dataset.o))));
+    $("o-fiz").onclick=()=>{marcar(k,true);$("toast").hidden=true;vai(()=>marcar(k,false))};
+    $("o-x").onclick=()=>{const f=apagar(k);$("toast").hidden=true;vai(f)};if($("o-volta"))$("o-volta").onclick=atras;
+  };
+  const atras=()=>{i--;const f=desfaz.pop();if(f)f();mostra()};mostra();
+}
+function rapida(e){
+  e.preventDefault();const i=e.target.querySelector("input"),v=i.value.trim();if(!v)return i.focus();if(secret(v))return toast("Isso parece uma senha, chave ou frase de recuperação, então não salvei.");
+  const id="n"+uid();muda("tarefas",id,{tarefa:v,prioridade:PRI[1],situacao:"A fazer",quem:ajuste("nome")},"Novo: "+v+" (tarefas)");i.value="";toast("Anotada em Esta semana",()=>ficha("tarefas/"+id),"Mudar");
+}
+function lixeira(){
+  const L=Object.entries(A.itens).filter(([k,x])=>x._x&&x._x[0]&&(FORM[separa(k)[0]]||k.startsWith("cofre/"))).sort((a,b)=>b[1]._x[1]-a[1]._x[1]).slice(0,60).map(([k,x])=>[k,Object.fromEntries(Object.entries(x).map(([c,v])=>[c,v[0]]))]).map(([k,x])=>[k,x.oque||nomeDe(x)]).filter(l=>l[1]);
+  mostrar(`<div class="in"><h2 id="dt" style="font-size:26px">Excluídos</h2>${L.length?`<ul class="lixo">${L.map(([k,n])=>`<li><span>${esc(n)}</span><button class="lk" data-revive="${esc(k)}">Trazer de volta</button></li>`).join("")}</ul>`:'<p class="vazio">Nada aqui.</p>'}<div class="btns"><button class="b lt" data-close>Fechar</button></div></div>`);
 }
 function anotar(k){
-  mostrar(`<form class="in" id="fk"><h2 id="dt" style="font-size:26px">${k?"Onde está esta?":"Anotar no mapa"}</h2><label for="co">O que é</label><input id="co" maxlength="120" autocomplete="off" placeholder="Chave do servidor"><label for="cd">Onde está guardada</label><textarea id="cd" maxlength="400" placeholder="Pasta azul, gaveta de baixo"></textarea><p class="soft sm" id="cn" style="margin-top:8px" aria-live="polite">Só o lugar. Nunca a senha, a chave ou as palavras. Se ainda não sabe, deixe em branco.</p><div class="btns"><button class="b">Salvar</button><button type="button" class="b lt" data-close>Cancelar</button>${k?'<button type="button" class="b lt" id="cx" style="color:var(--red)">Tirar do mapa</button>':""}</div></form>`);
-  $("co").value=k?.oque||"";$("cd").value=k?.onde||"";
-  $("fk").onsubmit=e=>{e.preventDefault();const oque=$("co").value.trim(),onde=$("cd").value.trim(),say=t=>{$("cn").textContent=t;$("cn").className="erro"};
+  mostrar(`<form class="in" id="fk"><h2 id="dt" style="font-size:26px">${k?"Onde está esta?":"Anotar no mapa"}</h2><label for="co">O que é</label><input id="co" maxlength="120" autocomplete="off" placeholder="Chave do servidor"><label for="cd">Onde está guardada</label><textarea id="cd" maxlength="400" placeholder="Pasta azul, gaveta de baixo"></textarea><label for="cz">Lembrete, se quiser</label><input id="cz" maxlength="200" autocomplete="off"><p class="soft sm" id="cn" style="margin-top:8px" aria-live="polite">Só o lugar. Nunca a senha, a chave ou as palavras. Se ainda não sabe, deixe em branco.</p><div class="btns"><button class="b">Salvar</button><button type="button" class="b lt" data-close>Cancelar</button>${k?'<button type="button" class="b lt" id="cx" style="color:var(--red)">Tirar do mapa</button>':""}</div></form>`);
+  $("co").value=k?.oque||"";$("cd").value=k?.onde||"";$("cz").value=k?.nota||"";
+  $("fk").onsubmit=e=>{e.preventDefault();const oque=$("co").value.trim(),onde=$("cd").value.trim(),nota=$("cz").value.trim(),say=t=>{$("cn").textContent=t;$("cn").className="erro"};
     if(!oque)return say("Diga o que é, para você reconhecer depois.");
-    if(secret(oque)||secret(onde))return say("Isso parece a própria senha ou chave, então não salvei. Anote só o lugar.");
-    dlg.close();muda("cofre",k?.id||"c"+uid(),{oque,onde,...(k?{}:{criada:new Date().toISOString()}),conferido:onde?today():""});toast(onde?"Anotado no mapa":"Anotado. Falta achar.")};
+    if([oque,onde,nota].some(secret))return say("Isso parece a própria senha ou chave, então não salvei. Anote só o lugar.");
+    dlg.close();muda("cofre",k?.id||"c"+uid(),{oque,onde,nota,...(k?{}:{criada:new Date().toISOString()}),conferido:onde?today():""});toast(onde?"Anotado no mapa":"Anotado. Falta achar.")};
   if(k)$("cx").onclick=()=>{dlg.close();muda("cofre",k.id,{_x:true});toast("Tirada do mapa",()=>muda("cofre",k.id,{_x:false}))};
 }
 async function copiar(t,msg){try{await(P.APP?P.copiar(t):navigator.clipboard.writeText(t));toast(msg);return true}catch{mostrar(`<div class="in"><h2 id="dt">Copie o texto</h2><textarea readonly style="margin-top:14px">${esc(t)}</textarea><div class="btns"><button class="b" data-close>Fechar</button></div></div>`);dlg.querySelector("textarea").select();return false}}
 const copiarCodigo=()=>copiar("Código da minha Central: "+pub,"Código copiado. Cole na conversa com o Claude.");
 /* ---------- Resumo para qualquer IA ---------- */
 function paraIA(){
-  const texto=resumoIA({hoje:today(),tarefas:tasks().filter(t=>!done(t)&&!t.grupo).map(t=>({nome:t.name,prazo:t.due,proximo:t.next})),
+  const texto=resumoIA({hoje:today(),tarefas:fazeres().filter(t=>!done(t)&&!t.grupo).map(t=>({nome:t.name,prazo:t.due,proximo:t.next})),
     guias:guias().map(g=>({titulo:g.titulo,feitos:g.p.filter(done).length,total:g.p.length,agora:g.p.find(p=>!done(p))?.titulo})).filter(g=>g.agora),
     projetos:projects().filter(p=>!p.grupo&&rank(p.sit)<3).sort((a,b)=>rank(a.sit)-rank(b.sit)).map(p=>({nome:p.name,situacao:p.sit,proximo:p.next}))});
   mostrar(`<div class="in"><h2 id="dt">Perguntar a uma IA</h2><p style="margin-top:10px">Copie e cole no ChatGPT, no Gemini, no Claude ou em outra. Ela ajuda você a decidir por onde começar.</p><div class="btns"><button class="b" id="i-copia">Copiar o resumo</button><button class="b lt" data-close>Fechar</button></div><p class="m" id="i-ok" role="status"></p><h3 style="margin-top:18px">É só isto que vai</h3><pre id="i-texto" tabindex="0">${esc(texto)}</pre><p class="soft sm" style="margin-top:12px">${texto.length.toLocaleString("pt-BR")} letras. Nunca passa de ${TETO.toLocaleString("pt-BR")}. O mapa do cofre e as ideias não entram. Quando você cola, a empresa da IA recebe o texto.</p></div>`);
@@ -299,12 +417,13 @@ function ajustes(){
   mostrar(`<div class="in"><h2 id="dt" style="font-size:26px;margin-bottom:18px">Ajustes e cópia</h2>
 <section class="grupo"><h3>Sua cidade</h3><p>O seu nome e os três projetos do alto do morro.</p><div class="btns"><button class="b lt" id="j-cidade">Mudar</button></div></section>
 <section class="grupo"><h3>Aprender a usar</h3><p>Veja a apresentação ou passeie por todas as telas.</p><div class="btns"><button class="b lt" id="j-ap">Ver a apresentação</button><button class="b lt" id="j-pas">Passear pelas telas</button></div></section>
+<section class="grupo"><h3>Excluídos</h3><p>Excluiu sem querer? Dá para trazer de volta.</p><div class="btns"><button class="b lt" id="j-lixo">Ver excluídos</button></div></section>
 <section class="grupo"><h3>Contar ao Claude</h3><p>${n?`${n===1?"1 mudança sua":n+" mudanças suas"} desde a última vez. Copie e cole na conversa.`:"Nenhuma mudança nova sua para contar."}</p><p class="m">O mapa do cofre nunca entra neste resumo.</p><div class="btns">${n?'<button class="b" id="j-resumo">Copiar resumo</button>':""}<button class="b lt" data-codigo>Copiar código</button></div></section>
 <section class="grupo"><h3>Cópia de segurança</h3><p>Um arquivo trancado com tudo. Só abre com as suas 12 palavras.</p><div class="btns"><button class="b" id="j-copia">Baixar cópia</button><button class="b lt" id="j-volta">Trazer uma cópia</button><input type="file" id="j-arq" accept=".txt,text/plain" hidden></div></section>
 <section class="grupo"><h3>Servidores</h3><p>Sua Central fica trancada em vários servidores. Se um cair, os outros respondem.</p><ul id="srv"></ul><div class="btns"><button class="b lt" id="j-teste">Testar os servidores</button></div></section>
 <section class="grupo"><h3>Sair deste aparelho</h3><p>Tira a Central daqui. Para voltar, você vai precisar das 12 palavras.</p><div class="btns"><button class="b lt" id="j-trancar">Só trancar agora</button><button class="b lt" id="j-sair" style="color:var(--red)">Tirar deste aparelho</button></div></section>
 <div class="btns"><button class="b lt" data-close>Fechar</button></div></div>`);
-  $("j-cidade").onclick=()=>cidade();$("j-ap").onclick=()=>{dlg.close();apresentacao()};$("j-pas").onclick=()=>{dlg.close();passear()};
+  $("j-cidade").onclick=()=>cidade();$("j-lixo").onclick=lixeira;$("j-ap").onclick=()=>{dlg.close();apresentacao()};$("j-pas").onclick=()=>{dlg.close();passear()};
   if(n)$("j-resumo").onclick=async()=>{const q=A.diario.length;if(await copiar("Mudanças na minha Central:\n"+[...A.diario,...pega("ideias").filter(i=>i.em>(ajusteLocal()||"")).map(i=>"Ideia: "+i.texto)].join("\n"),"Resumo copiado. Cole na conversa com o Claude.")){A.diario=A.diario.slice(q);A.contado=new Date().toISOString();salvar();dlg.close()}};
   $("j-copia").onclick=async()=>{const nome=`central-${today()}.txt`,texto=(JSON.stringify({tipo:"central",v:1,...(await T.trancar(local,JSON.stringify({itens:A.itens})))}));if(P.APP){try{await P.salvar(nome,texto)}catch(e){return toast(e.message)}}else baixar(nome,texto);toast("Cópia baixada. Guarde em outro lugar além deste aparelho.")};
   $("j-volta").onclick=()=>$("j-arq").click();
@@ -323,16 +442,23 @@ async function testar(){
 
 /* ---------- Toques ---------- */
 document.addEventListener("keydown",e=>{const g=e.target.closest?.(".lugar[data-open]");if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();abrirProjeto(g.dataset.open)}});
-document.addEventListener("click",e=>{const b=e.target.closest("[data-do],[data-undo],[data-open],[data-del],[data-skip],[data-key],[data-edit],[data-novo],[data-who],[data-codigo],[data-guia],[data-passo],[data-como],[data-passeio],[data-anotar]");if(!b||!A)return;const d=b.dataset;
-  if("anotar"in d)return anotarPalavras();if("como"in d)return comoUsar();if(d.passeio)return d.passeio==="sim"?apresentacao():aprendeu("passeio");
-  if(d.guia){location.hash="#guia-"+d.guia;return}
-  if(d.passo){gsel=d.passo;drawGuia();$("gpasso").scrollIntoView({block:"center"});return}
-  if(d.open)abrirProjeto(d.open);else if("skip"in d){skip++;draw();document.querySelector("[data-skip]")?.focus()}
-  else if(d.do)marcar(d.do,true);else if(d.undo)marcar(d.undo,false);
-  else if(d.edit)editar(...separa(d.edit));else if(d.novo)editar(d.novo);else if(d.key)anotar(mapa().find(k=>k.id===d.key));
-  else if(d.who){who=d.who;draw();document.querySelector(`[data-who="${who}"]`).focus()}else if("codigo"in d)copiarCodigo();
-  else if(d.del){muda("ideias",d.del,{_x:true});toast("Ideia apagada",()=>muda("ideias",d.del,{_x:false}))}
-});
+const TOQUES={
+  do:v=>{if(dlg.open)dlg.close();marcar(v,true)},undo:v=>{if(dlg.open)dlg.close();marcar(v,false)},open:abrirProjeto,ficha,edit:v=>editar(...separa(v)),apaga:apagar,
+  novo:(v,b)=>editar(v,null,b.dataset.proj?{projeto:b.dataset.proj}:null),key:v=>anotar(mapa().find(k=>k.id===v)),anotar:()=>anotarPalavras(),como:()=>comoUsar(),codigo:()=>copiarCodigo(),
+  passeio:v=>v==="sim"?apresentacao():aprendeu("passeio"),guia:v=>{location.hash="#guia-"+v},passo:v=>{gsel=v;drawGuia();$("gpasso").scrollIntoView({block:"center"})},
+  who:v=>{who=v;drawTarefas();document.querySelector(`[data-who="${who}"]`)?.focus()},nivel:(v,b)=>{const k=b.parentElement.dataset.de,volta=nivelar(k,Number(v));dlg.close();toast("Foi para "+O.NIVEIS[v-1],volta)},
+  sit:(v,b)=>{const id=b.parentElement.dataset.de;troca("projetos/"+id,{situacao:v,mudou:today()},"Mudou: "+(projects().find(p=>p.id===id)?.name||"")+" agora está "+v);abrirProjeto(id)},
+  topo:noTopo,adia:(v,b)=>adiar(v,Number(b.dataset.dias)),dividir:v=>{const t=fazeres().find(t=>t.coll+"/"+t.id===v);if(t)novoGuia("",t)},troca:(v,b)=>trocar(v,Number(b.dataset.vai)),
+  sobe:v=>passo1(v,-1),desce:v=>passo1(v,1),novidade:v=>{aprendeu("v15");if(v==="sim"){location.hash="#tarefas";setTimeout(comoUsar,80)}},
+  tarefa:v=>{const i=pega("ideias").find(i=>i.id===v);if(!i)return;const[um,...mais]=i.texto.split("\n"),id="n"+uid();N.mudar(A.itens,"ideias",v,{_x:true});muda("tarefas",id,{tarefa:um.slice(0,300),proximo:[um.slice(300),...mais].join("\n").trim().slice(0,2000),prioridade:PRI[1],situacao:"A fazer",quem:ajuste("nome")},"Novo: "+um.slice(0,300)+" (tarefas)");toast("Virou tarefa",()=>{N.mudar(A.itens,"ideias",v,{_x:false});muda("tarefas",id,{_x:true})})},
+  revive:v=>{const[c,i]=separa(v);muda(c,i,{_x:false});lixeira()},
+};
+const SELETOR=Object.keys(TOQUES).map(k=>`[data-${k}]`).join();
+document.addEventListener("click",e=>{const b=e.target.closest(SELETOR);if(!b||!A||b.closest("form")&&!b.matches("button"))return;const k=Object.keys(TOQUES).find(k=>k in b.dataset);TOQUES[k](b.dataset[k],b)});
+document.querySelectorAll("form.rapida").forEach(f=>f.onsubmit=rapida);
+$("busca").oninput=()=>{busca=$("busca").value;drawTarefas()};$("b-busca").onclick=()=>{procurando=!procurando;busca="";$("busca").value="";who="Todas";drawTarefas();if(procurando)$("busca").focus()};$("b-ordem").onclick=()=>ordenar(true);$("feito-ordem").onclick=()=>ordenar(false);$("b-organizar").onclick=organizar;
+$("gedita").onclick=()=>editar("guias",gid);$("gapaga").onclick=()=>apagar("guias/"+gid);
+matchMedia("(min-width:760px)").addEventListener("change",()=>{if(A)drawTarefas()});
 $("nova").onclick=()=>anotar();$("gnovo").onclick=()=>novoGuia();$("gmais").onclick=()=>novoGuia(gid);$("aj").onclick=ajustes;$("ia").onclick=paraIA;$("reload").onclick=$("retry").onclick=()=>sincronizar();$("versao").textContent="Central "+VERSAO+".";
 $("idea").oninput=()=>{$("save").disabled=!$("idea").value.trim()};
 $("save").onclick=()=>{const v=$("idea").value.trim();if(!v)return;

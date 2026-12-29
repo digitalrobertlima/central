@@ -23,10 +23,10 @@ export const sugerirSenha = () => [...crypto.getRandomValues(new Uint16Array(4))
 
 /* ---------- O que pode existir ---------- */
 export const CAMPOS = {
-  tarefas: ['tarefa', 'proximo', 'prioridade', 'quem', 'prazo', 'situacao', 'link', 'botao', 'grupo', 'dinheiro', 'porque', 'feito'],
+  tarefas: ['tarefa', 'proximo', 'prioridade', 'quem', 'prazo', 'situacao', 'link', 'botao', 'grupo', 'dinheiro', 'porque', 'feito', 'ordem', 'volta', 'projeto'],
   projetos: ['projeto', 'prioridade', 'situacao', 'proximo', 'agora', 'quem', 'link', 'botao', 'mudou', 'grupo', 'dinheiro', 'porque'],
   roadmap: ['fase', 'tarefa', 'meta', 'situacao', 'quem', 'prazo', 'link', 'botao', 'ordem', 'feito'],
-  paravoce: ['titulo', 'porque', 'botao', 'url', 'ordem', 'criada', 'feito'],
+  paravoce: ['titulo', 'porque', 'botao', 'url', 'ordem', 'criada', 'feito', 'prioridade', 'prazo', 'volta', 'projeto', 'grupo'],
   guias: ['titulo', 'porque', 'ordem', 'criada'],
   passos: ['guia', 'titulo', 'texto', 'aviso', 'botao', 'url', 'ordem', 'feito'],
   ideias: ['texto', 'em'],
